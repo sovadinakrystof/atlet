@@ -1,0 +1,15 @@
+{
+  "name": "ATLET – trénink, výživa, regenerace",
+  "short_name": "ATLET",
+  "description": "Sledování tréninku, pohybu, stravy a regenerace pro sportovce.",
+  "lang": "cs",
+  "start_url": "./#overview",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B0D10",
+  "theme_color": "#0B0D10",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
