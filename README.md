@@ -8,9 +8,10 @@ Mobilní webová aplikace (PWA) podle návrhu ATLET z Figmy. Sleduje trénink s 
 |---|---|
 | **Přehled** | Připravenost k tréninku, kroky, spálené kalorie, doporučený trénink na dnešek, souhrn výživy |
 | **Trénink** | Běh / chůze / kolo s GPS trasou na mapě, posilování; živé měření času, vzdálenosti, tempa, kalorií, převýšení a tepové zóny; úseky, pauza, zámek obrazovky; historie s detailem trasy |
-| **Strava** | Kalorie a makroživiny, 4 jídla denně, databáze potravin, vlastní potraviny, čtečka čárových kódů (Open Food Facts), pitný režim |
+| **Strava** | Kalorie a makroživiny, 4 jídla denně, databáze potravin, vlastní potraviny, skenování čárových kódů kamerou nebo z fotky (funguje i na iPhonu) s kartou produktu ke kontrole (Open Food Facts), pitný režim |
 | **Regenerace** | Ranní check-in (spánek, únava, energie, tep v klidu, HRV) → skóre připravenosti, graf spánku, tréninková zátěž, doporučení |
-| **Profil** | Hlavní cíl (závod), objem tréninku za 8 týdnů, osobní rekordy, nastavení, export a import dat |
+| **Profil** | Profilová fotka, hlavní cíl (závod), objem tréninku za 8 týdnů, osobní rekordy, nastavení, export a import dat |
+| **Apple Watch** | Import z aplikace Zdraví (export.zip): kroky, spánek, klidový tep, HRV a tréninky včetně GPS trasy |
 
 ## Spuštění na počítači
 
@@ -35,8 +36,8 @@ Pak adresu otevři v telefonu a nainstaluj:
 ## Omezení webové aplikace
 
 - Kroky a GPS se měří, **jen když je aplikace otevřená** (při tréninku zůstává obrazovka zapnutá). Na pozadí web měřit nesmí. Pro to by byla potřeba nativní aplikace (Swift/Kotlin, React Native).
-- Tep se měří jen z **Bluetooth hrudního pásu** (Chrome na Androidu a počítači). Safari na iPhonu Web Bluetooth nepodporuje.
-- Čtení čárových kódů kamerou umí Chrome na Androidu. Jinde se kód zadává ručně.
+- Živý tep se měří jen z **Bluetooth hrudního pásu** (Chrome na Androidu a počítači). Safari na iPhonu Web Bluetooth nepodporuje – data z Apple Watch se proto načítají exportem z aplikace Zdraví (Profil → Nastavení → Apple Watch a Zdraví), případně živě přes prohlížeč Bluefy a aplikaci v hodinkách, která vysílá tep přes Bluetooth.
+- Webová aplikace nemá přímý přístup k Apple Zdraví (HealthKit). Automatickou synchronizaci by umožnila jen nativní aplikace pro iOS.
 - Kalorie a rekordy jsou orientační odhady.
 
 ## Struktura

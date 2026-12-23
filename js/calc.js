@@ -13,7 +13,10 @@ export const TYPES = {
   walk: { label: 'Chůze', icon: 'steps', gps: true, maxSpeed: 4, color: 'blue' },
   bike: { label: 'Kolo', icon: 'bike', gps: true, maxSpeed: 25, color: 'orange' },
   strength: { label: 'Posilování', icon: 'dumbbell', gps: false, color: 'violet' },
+  other: { label: 'Jiný sport', icon: 'bolt', gps: false, color: 'teal', hidden: true },
 };
+/** Typ tréninku včetně vlastního názvu (např. Plavání z Apple Watch). */
+export const typeOf = w => { const t = TYPES[w.type] || TYPES.other; return w.label ? { ...t, label: w.label } : t; };
 
 export const SPORTS = ['Běh', 'Cyklistika', 'Triatlon', 'Posilování', 'Jiný sport'];
 export const ZONES = ['Regenerace', 'Aerobní', 'Tempo', 'Práh', 'Maximum'];

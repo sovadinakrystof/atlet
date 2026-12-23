@@ -86,3 +86,28 @@ export function confirmSheet({ title, text, ok = 'Potvrdit', danger = false }) {
 }
 
 export const num = (v, fallback = 0) => { const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : fallback; };
+
+/** Avatar: profilová fotka, jinak iniciály. */
+export function avatar(p, cls = '') {
+  if (p?.photo && /^data:image\/(jpeg|png|webp);base64,/.test(p.photo)) return `<div class="avatar ${cls}"><img src="${p.photo}" alt=""></div>`;
+  const ini = (p?.name || '?').trim().split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase();
+  return `<div class="avatar ${cls}">${esc(ini)}</div>`;
+}
+
+/** Zmenší a ořízne fotku na čtverec (JPEG data URL) – kvůli místu v úložišti. */
+export function squareImage(file, size = 256) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const s = Math.min(img.naturalWidth, img.naturalHeight);
+      const c = document.createElement('canvas'); c.width = c.height = size;
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image')); };
+    img.src = url;
+  });
+}

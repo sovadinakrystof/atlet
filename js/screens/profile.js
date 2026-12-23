@@ -1,9 +1,10 @@
 // 05 — Profil a pokrok: profil, hlavní cíl, objem tréninku, osobní rekordy, nastavení.
 import { getState, update, dateKey, parseKey, replaceState, resetState } from '../store.js';
 import { profile, initials, monthStats, weeklyVolume, records, level, kcalGoal, SPORTS, fmtInt, fmtDec, fmtRace, fmtMonthYear, cap } from '../calc.js';
-import { esc, icon, progress, openSheet, confirmSheet, toast, num } from '../ui.js';
+import { esc, icon, progress, openSheet, confirmSheet, toast, num, avatar, squareImage } from '../ui.js';
 import { hr, connectHr, steps, enableStepCounting, disableStepCounting, nav } from '../services.js';
 import { loadDemo } from '../demo.js';
+import { openHealthSheet } from './watch.js';
 
 export function render() {
   const s = getState(), p = profile();
@@ -39,7 +40,7 @@ export function render() {
 
   <div class="card" style="gap:18px">
     <button class="row gap-16" data-act="edit" type="button" style="background:none;border:0;padding:0;text-align:left">
-      <div class="avatar xl">${esc(initials(p.name))}</div>
+      ${avatar(p, 'xl')}
       <div class="col gap-4 grow">
         <span class="t-m" style="font-size:20px">${esc(p.name)}</span>
         <span class="b-s muted">${esc([p.sport, p.city].filter(Boolean).join(' · '))}</span>
@@ -80,7 +81,7 @@ export function render() {
 // ---------- editory ----------
 export function openProfileEditor({ onboarding = false } = {}) {
   const p = { ...(getState().profile || { name: '', sex: 'm', age: 30, height: 178, weight: 75, sport: 'Běh', city: '' }) };
-  const st = { sex: p.sex, sport: p.sport };
+  const st = { sex: p.sex, sport: p.sport, photo: p.photo || null };
   openSheet({
     title: onboarding ? 'Vítej v ATLET' : 'Upravit profil',
     eyebrow: onboarding ? 'Pár údajů pro přesné výpočty' : '',
@@ -88,6 +89,11 @@ export function openProfileEditor({ onboarding = false } = {}) {
     render: () => `
       ${onboarding ? `<div class="row gap-12"><span class="chip-ico" style="background:var(--accent);color:var(--on-accent);width:52px;height:52px;border-radius:16px">${icon('bolt', 's28')}</span>
         <span class="b-m muted">Trénink, pohyb, výživa a regenerace na jednom místě. Data zůstávají jen v tomto zařízení.</span></div>` : ''}
+      <div class="row gap-16">
+        <label class="photo-pick" aria-label="Vybrat profilovou fotku">${avatar({ name: p.name || '?', photo: st.photo }, 'xl')}<span class="cam">${icon('camera', 's16')}</span><input type="file" id="p-photo" accept="image/*" hidden></label>
+        <div class="col gap-4 grow"><span class="t-s">Profilová fotka</span><span class="b-s muted">Vyfoť se nebo vyber fotku z galerie.</span>
+          ${st.photo ? '<button class="link" data-act="nophoto" type="button" style="align-self:flex-start;padding:4px 0">Odebrat fotku</button>' : ''}</div>
+      </div>
       <label class="field"><span>Jméno</span><input class="input" id="p-name" maxlength="40" value="${esc(p.name)}" placeholder="Jak ti máme říkat?" autocomplete="given-name"></label>
       <div class="tabs-seg">${[['m', 'Muž'], ['f', 'Žena']].map(([k, l]) => `<button class="${st.sex === k ? 'sel' : ''}" data-act="sex" data-k="${k}" type="button">${l}</button>`).join('')}</div>
       <div class="fields">
@@ -100,7 +106,14 @@ export function openProfileEditor({ onboarding = false } = {}) {
       <label class="field"><span>Město (volitelné)</span><input class="input" id="p-city" maxlength="40" value="${esc(p.city || '')}"></label>
       <button class="btn primary full" data-act="save" type="button">${onboarding ? 'Začít' : 'Uložit'}</button>
       ${onboarding ? '<button class="btn secondary full" data-act="demo" type="button">Vyzkoušet s ukázkovými daty</button>' : ''}`,
+    onMount: sh => {
+      sh.el.querySelector('#p-photo')?.addEventListener('change', async e => {
+        const f = e.target.files[0]; if (!f) return;
+        try { keep(sh); st.photo = await squareImage(f); sh.rerender(); } catch { toast('Fotku se nepodařilo načíst.'); }
+      });
+    },
     actions: {
+      nophoto(_, sh) { keep(sh); st.photo = null; sh.rerender(); },
       sex(el, sh) { keep(sh); st.sex = el.dataset.k; sh.rerender(); },
       sport(el, sh) { keep(sh); st.sport = el.dataset.k; sh.rerender(); },
       save(_, sh) {
@@ -109,7 +122,7 @@ export function openProfileEditor({ onboarding = false } = {}) {
         const age = num(v('#p-age')), height = num(v('#p-height')), weight = num(v('#p-weight'));
         if (!name) return toast('Vyplň jméno.');
         if (!(age >= 10 && age <= 100 && height >= 120 && height <= 230 && weight >= 30 && weight <= 250)) return toast('Zkontroluj věk, výšku a váhu.');
-        update(s => { s.profile = { ...(s.profile || {}), name, sex: st.sex, age, height, weight, sport: st.sport, city: v('#p-city'), since: s.profile?.since || Date.now() }; });
+        update(s => { s.profile = { ...(s.profile || {}), name, sex: st.sex, age, height, weight, sport: st.sport, city: v('#p-city'), photo: st.photo, since: s.profile?.since || Date.now() }; });
         sh.close();
         if (onboarding) toast(`Vítej, ${name.split(' ')[0]}!`);
       },
@@ -208,6 +221,7 @@ function openSettings() {
         <label class="setting-row" style="cursor:pointer"><span class="chip-ico bg-blue">${icon('steps', 's18')}</span>
           <span class="col gap-2 grow"><span class="t-s">Počítat kroky</span><span class="b-s muted">Když je aplikace otevřená</span></span>
           <input type="checkbox" class="switch" data-act="steps" ${s.settings.stepCounting ? 'checked' : ''}></label>
+        ${row('watch', 'watch', 'teal', 'Apple Watch a Zdraví', s.health?.lastImport ? `Naposledy načteno ${new Date(s.health.lastImport).toLocaleDateString('cs-CZ')}` : 'Načíst kroky, spánek a tréninky')}
         ${row('hr', 'heart', 'red', 'Tepový pás', hr.connected ? `Připojeno: ${esc(hr.name)}` : 'Připojit přes Bluetooth', `<span class="b-s ${hr.connected ? 'accent' : 'muted'}">${hr.connected ? 'Odpojit' : 'Připojit'}</span>`)}
       </div>
       <div class="card" style="gap:0;padding:4px 14px">
@@ -219,10 +233,11 @@ function openSettings() {
       <div class="card b-s muted" style="gap:6px"><span class="t-s" style="color:var(--text)">Instalace do telefonu</span>
         <span>iPhone: Safari → Sdílet → Přidat na plochu.<br>Android: Chrome → ⋮ → Instalovat aplikaci.</span>
         <span>Kroky a GPS se měří, jen když je aplikace otevřená. Senzory vyžadují zabezpečené připojení (HTTPS).</span></div>
-      <p class="b-s muted" style="text-align:center;margin:0">ATLET 1.0 · data pouze v tomto zařízení</p>`;
+      <p class="b-s muted" style="text-align:center;margin:0">ATLET 1.1 · data pouze v tomto zařízení</p>`;
     },
     actions: {
       edit(_, sh) { sh.close(); openProfileEditor(); },
+      watch(_, sh) { sh.close(); openHealthSheet(); },
       goal(_, sh) { sh.close(); openGoalEditor(); },
       targets(_, sh) { sh.close(); openTargets(); },
       async steps(el) { if (el.checked) { if (!(await enableStepCounting())) el.checked = false; } else disableStepCounting(); },

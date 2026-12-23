@@ -1,11 +1,12 @@
 // Service worker: aplikace funguje i offline (síť má přednost, záloha z mezipaměti).
-const CACHE = 'atlet-v1';
+const CACHE = 'atlet-v2';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg',
   'js/app.js', 'js/store.js', 'js/calc.js', 'js/ui.js', 'js/sensors.js', 'js/services.js', 'js/workout.js',
   'js/map.js', 'js/foods.js', 'js/demo.js',
   'js/screens/overview.js', 'js/screens/train.js', 'js/screens/live.js', 'js/screens/food.js',
-  'js/screens/recovery.js', 'js/screens/profile.js',
+  'js/screens/recovery.js', 'js/screens/profile.js', 'js/screens/watch.js',
+  'js/scanner.js', 'js/health.js',
 ];
 
 self.addEventListener('install', e => {
@@ -24,7 +25,7 @@ self.addEventListener('fetch', e => {
   if (url.hostname.includes('tile.openstreetmap.org') || url.hostname.includes('openfoodfacts.org')) return;
   e.respondWith(
     fetch(req).then(res => {
-      if (res.ok && (url.origin === location.origin || url.hostname.includes('unpkg.com') || url.hostname.includes('fonts.'))) {
+      if (res.ok && (url.origin === location.origin || url.hostname.includes('unpkg.com') || url.hostname.includes('cdn.jsdelivr.net') || url.hostname.includes('fastly.jsdelivr.net') || url.hostname.includes('fonts.'))) {
         const copy = res.clone();
         caches.open(CACHE).then(c => c.put(req, copy));
       }

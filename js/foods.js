@@ -54,16 +54,24 @@ export function searchFoods(q, custom = []) {
 
 /** Vyhledá produkt podle čárového kódu v otevřené databázi Open Food Facts. */
 export async function lookupBarcode(code) {
-  const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,product_name_cs,brands,nutriments,serving_size`);
+  const fields = 'product_name,product_name_cs,brands,nutriments,serving_size,serving_quantity,product_quantity,quantity,image_front_small_url,nutriscore_grade';
+  const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${fields}`);
+  if (res.status === 404) return null;
   if (!res.ok) throw new Error('network');
   const data = await res.json();
   if (data.status !== 1 || !data.product) return null;
   const p = data.product, n = p.nutriments || {};
   const kcal100 = n['energy-kcal_100g'] ?? (n['energy_100g'] ? n['energy_100g'] / 4.184 : null);
   if (kcal100 == null) return null;
+  const title = (p.product_name_cs || p.product_name || '').trim();
+  const brand = (p.brands || '').split(',')[0].trim();
+  const g = v => { const x = parseFloat(v); return x > 0 && x < 5000 ? x : null; };
   return {
-    name: [p.product_name_cs || p.product_name, p.brands].filter(Boolean).join(' – ') || `Produkt ${code}`,
+    code, title: title || `Produkt ${code}`, brand,
+    name: [title || `Produkt ${code}`, brand].filter(Boolean).join(' – '),
     per100: { kcal: kcal100, protein: n.proteins_100g || 0, carbs: n.carbohydrates_100g || 0, fat: n.fat_100g || 0 },
-    serving: p.serving_size || '',
+    serving: p.serving_size || '', servingG: g(p.serving_quantity), packageG: g(p.product_quantity), quantity: (p.quantity || '').replace(/\s*[e℮]$/, ''),
+    image: /^https:\/\/[a-z.]*openfoodfacts\.org\//.test(p.image_front_small_url || '') ? p.image_front_small_url : '',
+    nutri: /^[a-e]$/.test(p.nutriscore_grade || '') ? p.nutriscore_grade : '',
   };
 }

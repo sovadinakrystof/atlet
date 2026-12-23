@@ -1,7 +1,7 @@
 // 01 — Přehled
 import { getState, dateKey, addDays, peekDay, update } from '../store.js';
-import { profile, initials, firstName, dayTotals, readiness, suggestion, kcalGoal, macroGoals, TYPES, fmtInt, fmtDec, fmtKm, fmtDurShort, fmtDateLong, fmtHM, dayShort } from '../calc.js';
-import { esc, icon, ring, progress, openSheet } from '../ui.js';
+import { profile, initials, firstName, dayTotals, readiness, suggestion, kcalGoal, macroGoals, TYPES, typeOf, fmtInt, fmtDec, fmtKm, fmtDurShort, fmtDateLong, fmtHM, dayShort } from '../calc.js';
+import { esc, icon, ring, progress, openSheet, avatar } from '../ui.js';
 import { steps, enableStepCounting, disableStepCounting, nav } from '../services.js';
 import * as W from '../workout.js';
 import { openCheckin } from './recovery.js';
@@ -22,7 +22,7 @@ export function render() {
   return `
   <header class="page-head">
     <div class="row gap-12">
-      <div class="avatar">${esc(initials(p.name))}</div>
+      ${avatar(p)}
       <div class="col gap-2">
         <span class="b-s muted">${fmtDateLong()}</span>
         <span class="t-m" style="font-size:21px">Ahoj, ${esc(firstName(p.name))}</span>
@@ -90,7 +90,7 @@ export function render() {
   ${t.workouts.length ? `<div class="list">${t.workouts.map(w => `
     <button class="list-row" data-act="workout" data-id="${w.id}" type="button">
       <span class="chip-ico bg-accent">${icon('check', 's20')}</span>
-      <div class="col gap-2 grow"><span class="t-s">Hotovo: ${TYPES[w.type].label}</span><span class="b-s muted">${fmtDurShort(w.duration)}${w.distance ? ` · ${fmtKm(w.distance)} km` : ''}</span></div>
+      <div class="col gap-2 grow"><span class="t-s">Hotovo: ${typeOf(w).label}</span><span class="b-s muted">${fmtDurShort(w.duration)}${w.distance ? ` · ${fmtKm(w.distance)} km` : ''}</span></div>
       <span class="t-s num">${fmtInt(w.kcal)} kcal</span>
     </button>`).join('')}</div>` : ''}
 

@@ -2,7 +2,8 @@
 import { getState, update, day, dateKey, parseKey, addDays, peekDay, uid } from '../store.js';
 import { MEALS, dayTotals, kcalGoal, macroGoals, fmtInt, fmtDec, fmtDateLong, weekStart, dayShort } from '../calc.js';
 import { esc, icon, ring, openSheet, toast, num } from '../ui.js';
-import { FOODS, searchFoods, lookupBarcode } from '../foods.js';
+import { searchFoods, lookupBarcode } from '../foods.js';
+import { startLiveScan, scanImageFile } from '../scanner.js';
 import { nav } from '../services.js';
 
 let selKey = null;
@@ -101,24 +102,57 @@ function openMeal(meal) {
   });
 }
 
-/** Panel přidání potraviny: hledání, vlastní položka, čárový kód. */
+/** Panel přidání potraviny: hledání, vlastní položka, čárový kód (kamera / fotka / ručně). */
 export function openAdd(meal = defaultMeal(), tab = 'search') {
-  const st = { meal, tab, q: '', picked: null, factor: 1, grams: 100, stream: null, scanning: false };
-  const stopCam = () => { st.scanning = false; st.stream?.getTracks().forEach(t => t.stop()); st.stream = null; };
+  const st = { meal, tab, q: '', picked: null, factor: 1, grams: 100, stop: null, scanning: false, loading: null };
+  const stopCam = () => { st.scanning = false; if (st.stop) { st.stop(); st.stop = null; } };
+
+  const valsHtml = v => `<span class="d-m num">${fmtInt(v.kcal)} <span class="b-s muted">kcal</span></span>
+    <span class="b-s muted">B ${fmtInt(v.protein)} · S ${fmtInt(v.carbs)} · T ${fmtInt(v.fat)} g</span>`;
+
+  // potvrzení naskenovaného produktu (hodnoty na 100 g)
+  const productHtml = () => {
+    const p = st.picked, v = scale(p.per100, st.grams / 100);
+    const opts = [[100, '100 g']];
+    if (p.servingG) opts.push([p.servingG, `1 porce · ${fmtInt(p.servingG)} g`]);
+    if (p.packageG && p.packageG !== p.servingG) opts.push([p.packageG, `Celé balení · ${fmtInt(p.packageG)} g`]);
+    return `<div class="card" style="gap:16px">
+      <div class="product">
+        <div class="thumb">${p.image ? `<img src="${esc(p.image)}" alt="" referrerpolicy="no-referrer">` : icon('food', 's28')}</div>
+        <div class="col gap-4 grow" style="min-width:0">
+          <span class="t-s">${esc(p.title)}</span>
+          <span class="b-s muted">${esc([p.brand, p.quantity].filter(Boolean).join(' · ') || 'Neznámá značka')}</span>
+          <span class="row gap-6 b-s muted">${p.nutri ? `<span class="nutri ${p.nutri}">${p.nutri.toUpperCase()}</span>Nutri-Score ·` : ''} EAN ${esc(p.code)}</span>
+        </div>
+      </div>
+      <div class="col gap-8"><span class="lbl muted">Na 100 g</span>
+        <div class="n100">
+          ${[['kcal', p.per100.kcal], ['Bílkoviny', p.per100.protein], ['Sacharidy', p.per100.carbs], ['Tuky', p.per100.fat]].map(([l, x], i) =>
+            `<div><span class="t-s num">${i ? fmtDec(x, 1) : fmtInt(x)}${i ? ' g' : ''}</span><span class="b-s muted" style="font-size:11px">${l}</span></div>`).join('')}
+        </div></div>
+      <div class="col gap-8"><span class="lbl muted">Kolik jsi snědl?</span>
+        <div class="chips-row">${opts.map(([g, l]) => `<button class="${Math.abs(st.grams - g) < 0.01 ? 'sel' : ''}" data-act="grams" data-g="${g}" type="button">${l}</button>`).join('')}</div>
+        <label class="field"><span>Vlastní množství (g)</span><input class="input num" id="grams" type="number" inputmode="decimal" value="${+st.grams.toFixed(1)}"></label>
+      </div>
+      <div class="row between" id="picked-vals">${valsHtml(v)}</div>
+      <button class="btn primary full" data-act="confirm" type="button">${icon('check', 's18')}Přidat do: ${mealLabel(st.meal)}</button>
+      <button class="btn secondary full" data-act="rescan" type="button">${icon('scan', 's18')}Naskenovat jiný produkt</button>
+      <p class="b-s muted" style="margin:0">Zkontroluj, že údaje odpovídají obalu. Data poskytuje otevřená databáze Open Food Facts.</p>
+    </div>`;
+  };
 
   const pickedHtml = () => {
     const p = st.picked;
-    const v = p.per100 ? scale(p.per100, st.grams / 100) : scale(p, st.factor);
+    if (p.per100) return productHtml();
+    const v = scale(p, st.factor);
     return `<div class="card" style="gap:14px">
-      <div class="row between gap-10"><div class="col gap-2 grow"><span class="t-s">${esc(p.name)}</span><span class="b-s muted">${p.per100 ? 'Hodnoty na 100 g' : esc(p.portion)}</span></div>
+      <div class="row between gap-10"><div class="col gap-2 grow"><span class="t-s">${esc(p.name)}</span><span class="b-s muted">${esc(p.portion)}</span></div>
         <button class="link" data-act="unpick" type="button">Změnit</button></div>
-      ${p.per100 ? `<label class="field"><span>Množství (g)</span><input class="input num" id="grams" type="number" inputmode="decimal" value="${st.grams}"></label>`
-        : `<div class="row between"><span class="b-m muted">Počet porcí</span><div class="row gap-12">
+      <div class="row between"><span class="b-m muted">Počet porcí</span><div class="row gap-12">
           <button class="icon-btn" data-act="fminus" type="button" aria-label="Méně">${icon('minus', 's18')}</button>
           <span class="d-s num" style="min-width:44px;text-align:center">${fmtDec(st.factor, st.factor % 1 ? 1 : 0)}×</span>
-          <button class="icon-btn" data-act="fplus" type="button" aria-label="Více">${icon('plus', 's18')}</button></div></div>`}
-      <div class="row between" id="picked-vals"><span class="d-m num">${fmtInt(v.kcal)} <span class="b-s muted">kcal</span></span>
-        <span class="b-s muted">B ${fmtInt(v.protein)} · S ${fmtInt(v.carbs)} · T ${fmtInt(v.fat)} g</span></div>
+          <button class="icon-btn" data-act="fplus" type="button" aria-label="Více">${icon('plus', 's18')}</button></div></div>
+      <div class="row between" id="picked-vals">${valsHtml(v)}</div>
       <button class="btn primary full" data-act="confirm" type="button">Přidat do: ${mealLabel(st.meal)}</button></div>`;
   };
   const listHtml = () => {
@@ -126,8 +160,25 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
     return res.length ? res.map((f, i) => `<button class="food-item" data-act="pick" data-i="${i}" type="button">
       <div class="col gap-2 grow"><span class="t-s">${esc(f.name)}</span><span class="b-s muted">${esc(f.portion)}</span></div>
       <span class="t-s num">${fmtInt(f.kcal)} <span class="b-s muted">kcal</span></span></button>`).join('')
-      : '<div class="empty b-m">Nic nenalezeno. Zkus záložku „Vlastní“.</div>';
+      : '<div class="empty b-m">Nic nenalezeno. Zkus záložku „Vlastní“ nebo „Čárový kód“.</div>';
   };
+  const scanHtml = () => st.loading ? `
+      <div class="card" style="align-items:center;text-align:center;gap:10px;padding:28px 18px">
+        <span class="chip-ico bg-accent">${icon('search', 's20')}</span>
+        <span class="t-s">Hledám produkt…</span><span class="b-s muted">EAN ${esc(st.loading)}</span>
+      </div>` : `
+      <div class="scanner" id="scanner">
+        <video id="scan-video" playsinline muted></video>
+        <div class="placeholder"><div class="col gap-8" style="align-items:center">${icon('scan', 's28')}<span class="b-s">Namiř fotoaparát na čárový kód</span></div></div>
+        <span class="scan-hint" hidden>Drž kód v rámečku, než se načte</span>
+      </div>
+      <div class="fields">
+        <button class="btn primary" data-act="cam" type="button" style="height:48px">${icon('camera', 's18')}Skenovat</button>
+        <label class="btn secondary" style="height:48px;cursor:pointer">${icon('image', 's18')}Z fotky<input type="file" id="scan-file" accept="image/*" capture="environment" hidden></label>
+      </div>
+      <div class="fields"><input class="input num" id="code" inputmode="numeric" placeholder="Nebo zadej číslo kódu" autocomplete="off">
+        <button class="btn secondary" data-act="lookup" type="button" style="height:48px;border-radius:14px;flex:0 0 56px" aria-label="Vyhledat kód">${icon('search', 's18')}</button></div>
+      <p class="b-s muted" style="margin:0">Data o produktech poskytuje otevřená databáze Open Food Facts.</p>`;
 
   const sheet = openSheet({
     title: 'Přidat jídlo',
@@ -147,34 +198,41 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
         <div class="fields"><label class="field"><span>Sacharidy (g)</span><input class="input num" id="c-c" type="number" inputmode="decimal"></label>
           <label class="field"><span>Tuky (g)</span><input class="input num" id="c-f" type="number" inputmode="decimal"></label></div>
         <button class="btn primary full" data-act="custom" type="button">Přidat a uložit potravinu</button>` : ''}
-      ${st.tab === 'scan' ? `
-        ${'BarcodeDetector' in window ? `<div class="scanner"><video id="scan-video" playsinline muted></video></div>
-          <button class="btn secondary full" data-act="cam" type="button">${icon('scan', 's18')}${st.scanning ? 'Skenuji…' : 'Spustit kameru'}</button>`
-          : '<div class="card b-s muted">Tento prohlížeč neumí číst kódy kamerou. Zadej číslo pod čárovým kódem ručně.</div>'}
-        <div class="fields"><input class="input num" id="code" inputmode="numeric" placeholder="Číslo kódu (EAN)" autocomplete="off">
-          <button class="btn primary" data-act="lookup" type="button" style="height:48px;border-radius:14px">${icon('search', 's18')}</button></div>
-        <p class="b-s muted" style="margin:0">Data o produktu poskytuje otevřená databáze Open Food Facts.</p>` : ''}`}`,
+      ${st.tab === 'scan' ? scanHtml() : ''}`}`,
     onMount: sh => {
       const q = sh.el.querySelector('#food-q');
       if (q) q.addEventListener('input', () => { st.q = q.value; sh.el.querySelector('#food-list').innerHTML = listHtml(); });
       const g = sh.el.querySelector('#grams');
-      if (g) g.addEventListener('input', () => { st.grams = num(g.value, 0); const v = scale(st.picked.per100, st.grams / 100);
-        sh.el.querySelector('#picked-vals').innerHTML = `<span class="d-m num">${fmtInt(v.kcal)} <span class="b-s muted">kcal</span></span><span class="b-s muted">B ${fmtInt(v.protein)} · S ${fmtInt(v.carbs)} · T ${fmtInt(v.fat)} g</span>`; });
-      const v = sh.el.querySelector('#scan-video');
-      if (v && st.stream) { v.srcObject = st.stream; v.play().catch(() => {}); }
+      if (g) g.addEventListener('input', () => {
+        st.grams = num(g.value, 0);
+        sh.el.querySelector('#picked-vals').innerHTML = valsHtml(scale(st.picked.per100, st.grams / 100));
+        sh.el.querySelectorAll('[data-act="grams"]').forEach(b => b.classList.toggle('sel', Math.abs(+b.dataset.g - st.grams) < 0.01));
+      });
+      const f = sh.el.querySelector('#scan-file');
+      if (f) f.addEventListener('change', async () => {
+        const file = f.files[0]; if (!file) return;
+        stopCam(); toast('Čtu kód z fotky…');
+        try {
+          const code = await scanImageFile(file);
+          if (code) await doLookup(code, sh);
+          else toast('Na fotce jsem kód nenašel. Vyfoť ho zblízka a ostře, nebo zadej číslo.', 4000);
+        } catch { toast('Čtečku kódů se nepodařilo načíst. Jsi online?'); }
+      });
     },
     onClose: stopCam,
     actions: {
-      meal(el, sh) { st.meal = el.dataset.k; sh.rerender(); },
-      tab(el, sh) { if (st.tab === 'scan') stopCam(); st.tab = el.dataset.k; sh.rerender(); },
+      meal(el, sh) { if (st.scanning) { st.meal = el.dataset.k; sh.el.querySelectorAll('[data-act="meal"]').forEach(b => b.classList.toggle('sel', b === el)); return; } st.meal = el.dataset.k; sh.rerender(); },
+      tab(el, sh) { stopCam(); st.tab = el.dataset.k; sh.rerender(); },
       pick(el, sh) { st.picked = searchFoods(st.q, getState().customFoods)[+el.dataset.i]; st.factor = 1; sh.rerender(); },
       unpick(_, sh) { st.picked = null; sh.rerender(); },
       fminus(_, sh) { st.factor = Math.max(0.5, st.factor - 0.5); sh.rerender(); },
       fplus(_, sh) { st.factor = Math.min(10, st.factor + 0.5); sh.rerender(); },
+      grams(el, sh) { st.grams = +el.dataset.g; sh.rerender(); },
+      rescan(_, sh) { st.picked = null; st.tab = 'scan'; sh.rerender(); startCam(sh); },
       confirm(_, sh) {
         const p = st.picked;
         const v = p.per100 ? scale(p.per100, st.grams / 100) : scale(p, st.factor);
-        if (!(v.kcal >= 0) || (p.per100 && st.grams <= 0)) return toast('Zadej platné množství.');
+        if (!(v.kcal >= 0) || (p.per100 && !(st.grams > 0))) return toast('Zadej platné množství.');
         addItem(st.meal, { name: p.name, amount: p.per100 ? `${fmtInt(st.grams)} g` : `${st.factor !== 1 ? fmtDec(st.factor, 1) + '× ' : ''}${p.portion}`, ...v });
         sh.close();
       },
@@ -187,32 +245,41 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
         addItem(st.meal, { name: f.name, amount: f.portion, kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat });
         sh.close();
       },
-      async cam(_, sh) {
-        if (st.scanning) return;
-        try {
-          st.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        } catch { return toast('Kamera není dostupná nebo byl zamítnut přístup.'); }
-        st.scanning = true; sh.rerender();
-        const det = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
-        const video = sh.el.querySelector('#scan-video');
-        const loop = async () => {
-          if (!st.scanning) return;
-          try { const codes = await det.detect(video); if (codes.length) { stopCam(); await doLookup(codes[0].rawValue, sh); return; } } catch { /* další snímek */ }
-          setTimeout(loop, 250);
-        };
-        loop();
+      cam(_, sh) { startCam(sh); },
+      async lookup(_, sh) {
+        const code = sh.el.querySelector('#code').value.replace(/\D/g, '');
+        if (code.length < 8) return toast('Zadej celé číslo kódu (8–13 číslic).');
+        stopCam(); await doLookup(code, sh);
       },
-      async lookup(_, sh) { const code = sh.el.querySelector('#code').value.replace(/\D/g, ''); if (code.length < 8) return toast('Zadej celé číslo kódu (8–13 číslic).'); await doLookup(code, sh); },
     },
   });
 
+  async function startCam(sh) {
+    if (st.scanning) return;
+    if (!navigator.mediaDevices?.getUserMedia) return toast('Kamera tu není dostupná – použij „Z fotky“.');
+    const box = sh.el.querySelector('#scanner'), video = sh.el.querySelector('#scan-video');
+    if (!box) return;
+    st.scanning = true;
+    box.classList.add('live'); box.querySelector('.placeholder').hidden = true; box.querySelector('.scan-hint').hidden = false;
+    try {
+      st.stop = await startLiveScan(video, code => { st.stop = null; st.scanning = false; navigator.vibrate?.(60); doLookup(code, sh); });
+      if (!st.scanning && st.stop) stopCam(); // panel se mezitím zavřel
+    } catch (e) {
+      st.scanning = false;
+      box.classList.remove('live'); box.querySelector('.placeholder').hidden = false; box.querySelector('.scan-hint').hidden = true;
+      toast(e?.name === 'NotAllowedError' ? 'Přístup ke kameře je zamítnutý. Povol ho v nastavení prohlížeče, nebo použij „Z fotky“.'
+        : 'Kameru se nepodařilo spustit. Zkus „Z fotky“.', 4500);
+    }
+  }
+
   async function doLookup(code, sh) {
-    toast('Hledám produkt…');
+    st.loading = code; st.tab = 'scan'; st.picked = null; sh.rerender();
     try {
       const p = await lookupBarcode(code);
-      if (!p) { toast('Produkt nebyl nalezen. Zadej ho jako vlastní.'); st.tab = 'custom'; sh.rerender(); return; }
-      st.picked = p; st.grams = 100; sh.rerender();
-    } catch { toast('Nepodařilo se spojit s databází. Jsi online?'); }
+      st.loading = null;
+      if (!p) { toast(`Produkt ${code} v databázi není. Zadej ho jako vlastní.`, 3500); st.tab = 'custom'; sh.rerender(); return; }
+      st.picked = p; st.grams = p.servingG || 100; sh.rerender();
+    } catch { st.loading = null; sh.rerender(); toast('Nepodařilo se spojit s databází. Jsi online?'); }
   }
   return sheet;
 }
