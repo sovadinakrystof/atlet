@@ -2,7 +2,7 @@
 import { getState, update, day, dateKey, parseKey, addDays, peekDay, uid } from '../store.js';
 import { MEALS, dayTotals, kcalGoal, macroGoals, fmtInt, fmtDec, fmtDateLong, weekStart, dayShort } from '../calc.js';
 import { esc, icon, ring, openSheet, toast, num } from '../ui.js';
-import { searchFoods, lookupBarcode } from '../foods.js';
+import { searchFoods, searchWorld, lookupBarcode, productImage, loadLocal, DB_INFO } from '../foods.js';
 import { startLiveScan, scanImageFile } from '../scanner.js';
 import { nav } from '../services.js';
 
@@ -104,7 +104,8 @@ function openMeal(meal) {
 
 /** Panel přidání potraviny: hledání, vlastní položka, čárový kód (kamera / fotka / ručně). */
 export function openAdd(meal = defaultMeal(), tab = 'search') {
-  const st = { meal, tab, q: '', picked: null, factor: 1, grams: 100, stop: null, scanning: false, loading: null };
+  const st = { meal, tab, q: '', picked: null, factor: 1, grams: 100, stop: null, scanning: false, loading: null, hits: [], world: null, db: 'load' };
+  let worldTimer = 0, worldRun = 0;
   const stopCam = () => { st.scanning = false; if (st.stop) { st.stop(); st.stop = null; } };
 
   const valsHtml = v => `<span class="d-m num">${fmtInt(v.kcal)} <span class="b-s muted">kcal</span></span>
@@ -114,15 +115,15 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
   const productHtml = () => {
     const p = st.picked, v = scale(p.per100, st.grams / 100);
     const opts = [[100, '100 g']];
-    if (p.servingG) opts.push([p.servingG, `1 porce · ${fmtInt(p.servingG)} g`]);
-    if (p.packageG && p.packageG !== p.servingG) opts.push([p.packageG, `Celé balení · ${fmtInt(p.packageG)} g`]);
+    if (p.servingG && p.servingG !== 100) opts.push([p.servingG, `${esc(p.servingLabel || '1 porce')} · ${fmtInt(p.servingG)} g`]);
+    if (p.packageG && p.packageG !== p.servingG && p.packageG !== 100) opts.push([p.packageG, `Celé balení · ${fmtInt(p.packageG)} g`]);
     return `<div class="card" style="gap:16px">
       <div class="product">
-        <div class="thumb">${p.image ? `<img src="${esc(p.image)}" alt="" referrerpolicy="no-referrer">` : icon('food', 's28')}</div>
+        <div class="thumb" id="thumb">${p.image ? `<img src="${esc(p.image)}" alt="" referrerpolicy="no-referrer">` : icon('food', 's28')}</div>
         <div class="col gap-4 grow" style="min-width:0">
           <span class="t-s">${esc(p.title)}</span>
-          <span class="b-s muted">${esc([p.brand, p.quantity].filter(Boolean).join(' · ') || 'Neznámá značka')}</span>
-          <span class="row gap-6 b-s muted">${p.nutri ? `<span class="nutri ${p.nutri}">${p.nutri.toUpperCase()}</span>Nutri-Score ·` : ''} EAN ${esc(p.code)}</span>
+          <span class="b-s muted">${esc([p.brand, p.quantity || (p.packageG ? `${fmtInt(p.packageG)} g` : '')].filter(Boolean).join(' · ') || (p.src === 'basic' ? 'Základní potravina' : 'Neznámá značka'))}</span>
+          ${p.code ? `<span class="row gap-6 b-s muted">${p.nutri ? `<span class="nutri ${p.nutri}">${p.nutri.toUpperCase()}</span>Nutri-Score ·` : ''} EAN ${esc(p.code)}</span>` : ''}
         </div>
       </div>
       <div class="col gap-8"><span class="lbl muted">Na 100 g</span>
@@ -136,8 +137,9 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
       </div>
       <div class="row between" id="picked-vals">${valsHtml(v)}</div>
       <button class="btn primary full" data-act="confirm" type="button">${icon('check', 's18')}Přidat do: ${mealLabel(st.meal)}</button>
-      <button class="btn secondary full" data-act="rescan" type="button">${icon('scan', 's18')}Naskenovat jiný produkt</button>
-      <p class="b-s muted" style="margin:0">Zkontroluj, že údaje odpovídají obalu. Data poskytuje otevřená databáze Open Food Facts.</p>
+      ${st.tab === 'scan' ? `<button class="btn secondary full" data-act="rescan" type="button">${icon('scan', 's18')}Naskenovat jiný produkt</button>`
+        : `<button class="btn secondary full" data-act="unpick" type="button">${icon('search', 's18')}Zpět na hledání</button>`}
+      <p class="b-s muted" style="margin:0">${p.src === 'basic' ? 'Průměrné hodnoty na 100 g (USDA a Open Food Facts).' : 'Zkontroluj, že údaje odpovídají obalu. Data: Open Food Facts, licence ODbL.'}</p>
     </div>`;
   };
 
@@ -156,11 +158,22 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
       <button class="btn primary full" data-act="confirm" type="button">Přidat do: ${mealLabel(st.meal)}</button></div>`;
   };
   const listHtml = () => {
-    const res = searchFoods(st.q, getState().customFoods);
-    return res.length ? res.map((f, i) => `<button class="food-item" data-act="pick" data-i="${i}" type="button">
-      <div class="col gap-2 grow"><span class="t-s">${esc(f.name)}</span><span class="b-s muted">${esc(f.portion)}</span></div>
-      <span class="t-s num">${fmtInt(f.kcal)} <span class="b-s muted">kcal</span></span></button>`).join('')
-      : '<div class="empty b-m">Nic nenalezeno. Zkus záložku „Vlastní“ nebo „Čárový kód“.</div>';
+    const r = searchFoods(st.q, getState().customFoods);
+    const have = new Set(r.products.map(p => p.code));
+    const world = (st.world?.list || []).filter(p => !have.has(p.code));
+    st.hits = [];
+    const row = f => {
+      const i = st.hits.push(f) - 1, sub = f.per100 ? [f.brand, 'na 100 g'].filter(Boolean).join(' · ') : f.portion;
+      return `<button class="food-item" data-act="pick" data-i="${i}" type="button">
+      <div class="col gap-2 grow" style="min-width:0"><span class="t-s">${esc(f.title || f.name)}</span><span class="b-s muted">${esc(sub)}</span></div>
+      <span class="t-s num" style="white-space:nowrap">${fmtInt((f.per100 || f).kcal)} <span class="b-s muted">kcal</span></span></button>`;
+    };
+    const group = (label, items) => (items.length ? `<span class="lbl muted food-group">${label}</span>${items.map(row).join('')}` : '');
+    const html = group('Moje potraviny', r.own) + group('Základní potraviny', r.basic) + group('Česko a Slovensko', r.products) + group('Zahraniční produkty', world);
+    const busy = st.db === 'load' ? 'Načítám databázi…' : st.world?.busy ? 'Hledám v zahraničních produktech…'
+      : st.db === 'fail' ? 'Databázi produktů se nepodařilo načíst. Zkontroluj připojení.' : '';
+    return html + (busy ? `<div class="b-s muted food-note">${busy}</div>` : '')
+      || '<div class="empty b-m">Nic nenalezeno. Zkus jiný název, záložku „Čárový kód“ nebo „Vlastní“.</div>';
   };
   const scanHtml = () => st.loading ? `
       <div class="card" style="align-items:center;text-align:center;gap:10px;padding:28px 18px">
@@ -178,7 +191,7 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
       </div>
       <div class="fields"><input class="input num" id="code" inputmode="numeric" placeholder="Nebo zadej číslo kódu" autocomplete="off">
         <button class="btn secondary" data-act="lookup" type="button" style="height:48px;border-radius:14px;flex:0 0 56px" aria-label="Vyhledat kód">${icon('search', 's18')}</button></div>
-      <p class="b-s muted" style="margin:0">Data o produktech poskytuje otevřená databáze Open Food Facts.</p>`;
+      <p class="b-s muted" style="margin:0">V databázi je ${fmtDec(DB_INFO.codes / 1e6, 1)} milionu produktů z celého světa. Data: Open Food Facts (ODbL).</p>`;
 
   const sheet = openSheet({
     title: 'Přidat jídlo',
@@ -189,7 +202,7 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
       ${st.tab === 'search' ? `
         <label class="field"><input class="input" id="food-q" type="search" placeholder="Hledat potravinu…" value="${esc(st.q)}" autocomplete="off"></label>
         <div class="card" id="food-list" style="gap:0;padding:2px 14px">${listHtml()}</div>
-        <p class="b-s muted" style="margin:0">Hodnoty jsou orientační.</p>` : ''}
+        <p class="b-s muted" style="margin:0">Data: Open Food Facts (ODbL) a USDA. Hodnoty jsou orientační.</p>` : ''}
       ${st.tab === 'custom' ? `
         <label class="field"><span>Název</span><input class="input" id="c-name" maxlength="60" placeholder="Např. Domácí guláš"></label>
         <label class="field"><span>Porce</span><input class="input" id="c-portion" maxlength="40" placeholder="1 talíř"></label>
@@ -201,7 +214,7 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
       ${st.tab === 'scan' ? scanHtml() : ''}`}`,
     onMount: sh => {
       const q = sh.el.querySelector('#food-q');
-      if (q) q.addEventListener('input', () => { st.q = q.value; sh.el.querySelector('#food-list').innerHTML = listHtml(); });
+      if (q) q.addEventListener('input', () => { st.q = q.value; queueWorld(sh); showList(sh); });
       const g = sh.el.querySelector('#grams');
       if (g) g.addEventListener('input', () => {
         st.grams = num(g.value, 0);
@@ -223,7 +236,7 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
     actions: {
       meal(el, sh) { if (st.scanning) { st.meal = el.dataset.k; sh.el.querySelectorAll('[data-act="meal"]').forEach(b => b.classList.toggle('sel', b === el)); return; } st.meal = el.dataset.k; sh.rerender(); },
       tab(el, sh) { stopCam(); st.tab = el.dataset.k; sh.rerender(); },
-      pick(el, sh) { st.picked = searchFoods(st.q, getState().customFoods)[+el.dataset.i]; st.factor = 1; sh.rerender(); },
+      pick(el, sh) { const f = st.hits[+el.dataset.i]; if (!f) return; st.factor = 1; showProduct(f, sh); },
       unpick(_, sh) { st.picked = null; sh.rerender(); },
       fminus(_, sh) { st.factor = Math.max(0.5, st.factor - 0.5); sh.rerender(); },
       fplus(_, sh) { st.factor = Math.min(10, st.factor + 0.5); sh.rerender(); },
@@ -254,6 +267,29 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
     },
   });
 
+  function showList(sh) { const el = sh.el.querySelector('#food-list'); if (el) el.innerHTML = listHtml(); }
+
+  // zahraniční produkty se dohledají až po krátké pauze v psaní
+  function queueWorld(sh) {
+    clearTimeout(worldTimer); const run = ++worldRun, q = st.q;
+    if (q.trim().length < 3) { st.world = null; return; }
+    st.world = { list: st.world?.list || [], busy: true };
+    worldTimer = setTimeout(async () => {
+      let list = []; try { list = await searchWorld(q); } catch { /* offline: stačí výsledky z telefonu */ }
+      if (run === worldRun) { st.world = { list, busy: false }; showList(sh); }
+    }, 350);
+  }
+
+  function showProduct(p, sh) {
+    st.picked = p; st.grams = p.servingG || 100; sh.rerender();
+    if (p.code && !p.image) productImage(p.code).then(url => {
+      if (!url) return;
+      p.image = url;
+      const t = st.picked === p && sh.el.querySelector('#thumb');
+      if (t) t.innerHTML = `<img src="${esc(url)}" alt="" referrerpolicy="no-referrer">`;
+    });
+  }
+
   async function startCam(sh) {
     if (st.scanning) return;
     if (!navigator.mediaDevices?.getUserMedia) return toast('Kamera tu není dostupná – použij „Z fotky“.');
@@ -278,9 +314,10 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
       const p = await lookupBarcode(code);
       st.loading = null;
       if (!p) { toast(`Produkt ${code} v databázi není. Zadej ho jako vlastní.`, 3500); st.tab = 'custom'; sh.rerender(); return; }
-      st.picked = p; st.grams = p.servingG || 100; sh.rerender();
+      showProduct(p, sh);
     } catch { st.loading = null; sh.rerender(); toast('Nepodařilo se spojit s databází. Jsi online?'); }
   }
+  loadLocal().then(() => { st.db = 'ok'; }, () => { st.db = 'fail'; }).then(() => showList(sheet));
   return sheet;
 }
 

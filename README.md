@@ -1,6 +1,6 @@
 # ATLET – aplikace pro sportovce
 
-Mobilní webová aplikace (PWA) podle návrhu ATLET z Figmy. Sleduje trénink s GPS trasou, kroky, stravu, pitný režim a regeneraci. Data se ukládají jen v telefonu (localStorage). Nic se neposílá na server.
+Mobilní webová aplikace (PWA) podle návrhu ATLET z Figmy. Sleduje trénink s GPS trasou, kroky, stravu, pitný režim a regeneraci. Data se ukládají jen v telefonu (localStorage). Osobní data se nikam neposílají. K naskenovanému produktu se z Open Food Facts stahuje jen fotka obalu, a to podle čárového kódu.
 
 ## Co umí
 
@@ -8,7 +8,7 @@ Mobilní webová aplikace (PWA) podle návrhu ATLET z Figmy. Sleduje trénink s 
 |---|---|
 | **Přehled** | Připravenost k tréninku, kroky, spálené kalorie, doporučený trénink na dnešek, souhrn výživy |
 | **Trénink** | Běh / chůze / kolo s GPS trasou na mapě, posilování; živé měření času, vzdálenosti, tempa, kalorií, převýšení a tepové zóny; úseky, pauza, zámek obrazovky; historie s detailem trasy |
-| **Strava** | Kalorie a makroživiny, 4 jídla denně, databáze potravin, vlastní potraviny, skenování čárových kódů kamerou nebo z fotky (funguje i na iPhonu) s kartou produktu ke kontrole (Open Food Facts), pitný režim |
+| **Strava** | Kalorie a makroživiny, 4 jídla denně, vestavěná databáze (466 základních potravin, 25 tisíc českých a slovenských produktů offline, 3,3 milionu čárových kódů z celého světa), vlastní potraviny, skenování čárových kódů kamerou nebo z fotky (funguje i na iPhonu) s kartou produktu ke kontrole (Open Food Facts), pitný režim |
 | **Regenerace** | Ranní check-in (spánek, únava, energie, tep v klidu, HRV) → skóre připravenosti, graf spánku, tréninková zátěž, doporučení |
 | **Profil** | Profilová fotka, hlavní cíl (závod), objem tréninku za 8 týdnů, osobní rekordy, nastavení, export a import dat |
 | **Apple Watch** | Import z aplikace Zdraví (export.zip): kroky, spánek, klidový tep, HRV a tréninky včetně GPS trasy |
@@ -51,5 +51,9 @@ js/calc.js            výpočty (kalorie, připravenost, zátěž, rekordy)
 js/sensors.js         kroky, GPS, tepový pás
 js/workout.js         záznam probíhajícího tréninku
 js/screens/*.js       jednotlivé obrazovky
+js/foods.js           hledání potravin a čárových kódů
+js/basic.js           základní potraviny
+db/                   databáze produktů (zdroj, licence a obnovení viz db/README.md)
+tools/                skripty, které databázi sestavují
 sw.js                 offline režim
 ```

@@ -233,7 +233,7 @@ function openSettings() {
       <div class="card b-s muted" style="gap:6px"><span class="t-s" style="color:var(--text)">Instalace do telefonu</span>
         <span>iPhone: Safari → Sdílet → Přidat na plochu.<br>Android: Chrome → ⋮ → Instalovat aplikaci.</span>
         <span>Kroky a GPS se měří, jen když je aplikace otevřená. Senzory vyžadují zabezpečené připojení (HTTPS).</span></div>
-      <p class="b-s muted" style="text-align:center;margin:0">ATLET 1.1 · data pouze v tomto zařízení</p>`;
+      <p class="b-s muted" style="text-align:center;margin:0">ATLET 1.2 · data pouze v tomto zařízení</p>`;
     },
     actions: {
       edit(_, sh) { sh.close(); openProfileEditor(); },

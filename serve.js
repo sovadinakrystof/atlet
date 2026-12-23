@@ -16,6 +16,12 @@ http.createServer((req, res) => {
   if (!file.startsWith(root)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }
+    const part = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range || ''); // částečné stažení (databáze potravin)
+    if (part) {
+      const from = +part[1], to = Math.min(+part[2], data.length - 1);
+      res.writeHead(206, { 'Content-Type': 'application/octet-stream', 'Content-Range': `bytes ${from}-${to}/${data.length}` });
+      return res.end(data.subarray(from, to + 1));
+    }
     res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(data);
   });

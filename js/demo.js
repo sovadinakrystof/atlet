@@ -2,6 +2,8 @@
 import { replaceState, dateKey, addDays, emptyDay, uid } from './store.js';
 import { FOODS } from './foods.js';
 
+const MENU = ['Jablko', 'Vejce vařené', 'Losos pečený', 'Těstoviny vařené', 'Brambory vařené', 'Batáty pečené', 'Chléb žitný', 'Tvaroh polotučný', 'Skyr bílý', 'Krůtí prsa pečená', 'Avokádo', 'Arašídové máslo', 'Čočka vařená', 'Pizza sýrová', 'Mléko polotučné (2 %)', 'Müsli tyčinka', 'Čokoláda hořká 70–85 %'];
+
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 
@@ -26,10 +28,12 @@ export function loadDemo() {
     dd.steps = i === 0 ? Math.round(rnd(5200, 8600)) : Math.round(rnd(6000, 14500));
     dd.water = i === 0 ? 1875 : Math.round(rnd(1800, 3200) / 375) * 375;
     if (i <= 6) {
-      const items = (n) => Array.from({ length: n }, () => { const f = pick(FOODS); return { id: uid(), t: d.getTime(), name: f.name, amount: f.portion, kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat }; });
-      dd.meals.breakfast = [FOODS[1], FOODS[2], FOODS[24]].map(f => ({ id: uid(), t: d.getTime(), name: f.name, amount: f.portion, kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat }));
-      dd.meals.lunch = i === 0 ? [FOODS[7], FOODS[12], FOODS[28]].map(f => ({ id: uid(), t: d.getTime(), name: f.name, amount: f.portion, kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat })) : items(3);
-      dd.meals.snack = i === 0 ? [FOODS[19], FOODS[25]].map(f => ({ id: uid(), t: d.getTime(), name: f.name, amount: f.portion, kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat })) : items(1);
+      const eat = name => { const f = FOODS.find(x => x.name === name), k = f.servingG / 100, v = f.per100;
+        return { id: uid(), t: d.getTime(), name: f.name, amount: `${f.servingG} g`, kcal: Math.round(v.kcal * k), protein: +(v.protein * k).toFixed(1), carbs: +(v.carbs * k).toFixed(1), fat: +(v.fat * k).toFixed(1) }; };
+      const items = n => Array.from({ length: n }, () => eat(pick(MENU)));
+      dd.meals.breakfast = ['Ovesná kaše s vodou', 'Banán', 'Syrovátkový protein (prášek)'].map(eat);
+      dd.meals.lunch = i === 0 ? ['Kuřecí prsa pečená', 'Rýže bílá vařená', 'Brokolice vařená'].map(eat) : items(3);
+      dd.meals.snack = i === 0 ? ['Jogurt řecký plnotučný', 'Mandle'].map(eat) : items(1);
       if (i > 0) dd.meals.dinner = items(2);
     }
     days[key] = dd;
