@@ -1,8 +1,8 @@
 // Service worker: aplikace funguje i offline (síť má přednost, záloha z mezipaměti).
-const CACHE = 'atlet-v6';
+const CACHE = 'atlet-v7';
 const PHOTOS = 'atlet-img-1'; // fotky potravin se nemění, stačí je stáhnout jednou
 const SHELL = [
-  './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
+  './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/logo-192.png', 'icons/logo-touch-180.png', 'icons/favicon-32.png',
   'js/app.js', 'js/store.js', 'js/calc.js', 'js/ui.js', 'js/sensors.js', 'js/services.js', 'js/workout.js',
   'js/map.js', 'js/foods.js', 'js/basic.js', 'js/basic-extra.js', 'js/photo-credits.js', 'js/norm.js', 'js/demo.js',
   'js/screens/overview.js', 'js/screens/train.js', 'js/screens/live.js', 'js/screens/food.js',

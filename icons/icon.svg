@@ -1,4 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="114" fill="#C8F135"/>
-  <path transform="translate(256 256) scale(.86) translate(-262 -256)" d="M80 400 240 112H340L180 400ZM380 112 444 400H344L308 242Z" fill="#0B0D10" stroke="#0B0D10" stroke-width="12" stroke-linejoin="round"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#1D222A"/><stop offset="1" stop-color="#0B0D10"/></linearGradient></defs><rect width="512" height="512" rx="114" fill="url(#g)"/><path transform="translate(256 256) scale(0.92) translate(-262 -256)" d="M80 400 240 112H340L180 400ZM380 112 444 400H344L308 242Z" fill="#C8F135" stroke="#C8F135" stroke-width="12" stroke-linejoin="round"/></svg>

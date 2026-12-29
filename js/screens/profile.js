@@ -170,7 +170,7 @@ function openSettings() {
         <span>iPhone: Safari → Sdílet → Přidat na plochu.<br>Android: Chrome → ⋮ → Instalovat aplikaci.</span>
         <span>Kroky a GPS se měří, jen když je aplikace otevřená. Senzory vyžadují zabezpečené připojení (HTTPS).</span></div>
       <div class="brand">${icon('logo', 'logo s28')}<b>ATLET</b></div>
-      <p class="b-s muted" style="text-align:center;margin:0">ATLET 1.5 · data pouze v tomto zařízení</p>`;
+      <p class="b-s muted" style="text-align:center;margin:0">ATLET 1.5.1 · data pouze v tomto zařízení</p>`;
     },
     actions: {
       edit(_, sh) { sh.close(); openProfileEditor(); },
