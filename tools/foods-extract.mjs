@@ -1,6 +1,7 @@
 // Krok 1: z exportu Open Food Facts vybere použitelné produkty (platný kód, název, kalorie, živiny).
 // node tools/foods-extract.mjs en.openfoodfacts.org.products.csv.gz produkty.tsv
 import fs from 'fs'; import zlib from 'zlib';
+import { COUNTRY, chainsOf } from './foods-chains.mjs';
 const [,,src,dst]=process.argv;
 const ean=c=>{c=c.replace(/\D/g,'').replace(/^0+/,'');if(c.length<6||c.length>14)return null;
   if(c.length===14)return null; const code=c.length<=8?c.padStart(8,'0'):c.padStart(13,'0');
@@ -33,11 +34,10 @@ function line(l){
   if((k>est*1.45+45&&!alc)||(k<est*0.55-25&&!sweet)){st.incons++;return;}
   const q=x=>{const v=num(a[H[x]]);return v>0&&v<20000?+v.toFixed(1):''};
   const ct=(a[H.countries_tags]||'').split(',').map(x=>x.replace(/^en:/,''));for(const x of ct)cc[x]=(cc[x]||0)+1;
-  const map={'czech-republic':'cz','czechia':'cz','slovakia':'sk','germany':'de','austria':'at','poland':'pl','hungary':'hu'};
-  const cs=[...new Set(ct.map(x=>map[x]).filter(Boolean))].join(',');
+  const cs=[...new Set(ct.map(x=>COUNTRY[x]).filter(Boolean))].join(',');
   const ns=(a[H.nutriscore_grade]||'');
   st.ok++;
-  out.write([code,name,clean((a[H.brands]||'').split(',')[0]).slice(0,40),q('product_quantity'),q('serving_quantity'),+k.toFixed(0),+p.toFixed(1),+c.toFixed(1),+f.toFixed(1),/^[a-e]$/.test(ns)?ns:'',cs,num(a[H.unique_scans_n])||0,+(num(a[H.completeness])||0).toFixed(2),(a[H.main_category_en]||'').slice(0,40)].join('\t')+'\n');
+  out.write([code,name,clean((a[H.brands]||'').split(',')[0]).slice(0,40),q('product_quantity'),q('serving_quantity'),+k.toFixed(0),+p.toFixed(1),+c.toFixed(1),+f.toFixed(1),/^[a-e]$/.test(ns)?ns:'',cs,num(a[H.unique_scans_n])||0,+(num(a[H.completeness])||0).toFixed(2),(a[H.main_category_en]||'').slice(0,40),...(({own,sold})=>[own,sold])(chainsOf(a[H.brands],a[H.stores],cs.split(','),code)),clean(a[H.categories_en]).slice(0,300)].join('\t')+'\n');
 }
 const s=fs.createReadStream(src,{highWaterMark:1<<20}).pipe(zlib.createGunzip({chunkSize:1<<20}));
 for await(const ch of s){

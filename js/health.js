@@ -2,6 +2,7 @@
 // Uživatel v aplikaci Zdraví vytvoří export (export.zip) a tady ho vybere. Soubor se čte postupně
 // (stream), takže zvládne i stovky MB. Nic se nikam neodesílá.
 import { update, day, dateKey, uid } from './store.js';
+import { setWeight, stampTargets, workoutKcal } from './calc.js';
 
 const ACTIVITY = {
   Running: 'run', Walking: 'walk', Hiking: 'walk', Cycling: 'bike', HandCycling: 'bike',
@@ -19,12 +20,12 @@ const LABELS = {
 };
 
 const toTs = s => Date.parse(s.replace(' ', 'T').replace(/ ([+-]\d\d)(\d\d)$/, '$1:$2'));
-const attrs = line => { const o = {}; for (const m of line.matchAll(/(\w+)="([^"]*)"/g)) o[m[1]] = m[2]; return o; };
+export const attrs = line => { const o = {}; for (const m of line.matchAll(/(\w+)="([^"]*)"/g)) o[m[1]] = m[2]; return o; };
 const toMeters = (v, unit) => { const x = parseFloat(v); if (!(x > 0)) return 0; return unit === 'km' ? x * 1000 : unit === 'mi' ? x * 1609.344 : unit === 'yd' ? x * 0.9144 : unit === 'm' ? x : unit === 'ft' ? x * 0.3048 : 0; };
 const toKcal = (v, unit) => { const x = parseFloat(v); if (!(x > 0)) return 0; return unit === 'kJ' ? x / 4.184 : unit === 'Cal' || unit === 'kcal' ? x : 0; };
 
 // ---------- ZIP (jen čtení, bez knihoven) ----------
-async function zipEntries(file) {
+export async function zipEntries(file) {
   const tailLen = Math.min(file.size, 65557 + 20);
   const tail = new DataView(await file.slice(file.size - tailLen).arrayBuffer());
   let eocd = -1;
@@ -62,7 +63,7 @@ async function zipEntries(file) {
   return out;
 }
 
-async function entryStream(file, e, onBytes) {
+export async function entryStream(file, e, onBytes) {
   const h = new DataView(await file.slice(e.off, e.off + 30).arrayBuffer());
   const start = e.off + 30 + h.getUint16(26, true) + h.getUint16(28, true);
   let s = file.slice(start, start + e.comp).stream();
@@ -102,7 +103,7 @@ function hav(a, b) {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
-function routeStats(pts) {
+export function routeStats(pts) {
   let dist = 0, gain = 0, lastEle = null;
   for (let i = 1; i < pts.length; i++) dist += hav(pts[i - 1], pts[i]);
   for (const p of pts) if (p[2] != null) { if (lastEle == null) lastEle = p[2]; else if (Math.abs(p[2] - lastEle) >= 3) { if (p[2] > lastEle) gain += p[2] - lastEle; lastEle = p[2]; } }
@@ -118,7 +119,7 @@ function routeStats(pts) {
 export async function readHealthExport(file, { days = 60, onProgress = () => {} } = {}) {
   const cutoffTs = Date.now() - days * 86400000;
   const cutoff = dateKey(new Date(cutoffTs));
-  const steps = new Map(), sleep = new Map(), rhr = new Map(), hrv = new Map(), workouts = [];
+  const steps = new Map(), sleep = new Map(), rhr = new Map(), hrv = new Map(), energy = new Map(), mass = new Map(), workouts = [];
   let cur = null, bytes = 0;
 
   const add = (map, key, src, v) => { let m = map.get(key); if (!m) map.set(key, m = new Map()); m.set(src, (m.get(src) || 0) + v); };
@@ -144,6 +145,11 @@ export async function readHealthExport(file, { days = 60, onProgress = () => {} 
       if (sd < 0 || line.substr(sd + 11, 10) < cutoff) return;
       if (line.includes('"HKQuantityTypeIdentifierStepCount"')) {
         const a = attrs(line); add(steps, dateKey(new Date(toTs(a.startDate))), a.sourceName || '?', +a.value || 0);
+      } else if (line.includes('"HKQuantityTypeIdentifierActiveEnergyBurned"')) {
+        const a = attrs(line); add(energy, dateKey(new Date(toTs(a.startDate))), a.sourceName || '?', toKcal(a.value, a.unit));
+      } else if (line.includes('"HKQuantityTypeIdentifierBodyMass"')) {
+        const a = attrs(line), ts = toTs(a.startDate), k = dateKey(new Date(ts)), kg = +a.value * (a.unit === 'lb' ? 0.45359237 : 1);
+        if (kg >= 30 && kg <= 250 && !(mass.get(k)?.ts < ts)) mass.set(k, { ts, kg: +kg.toFixed(1) }); // první vážení dne
       } else if (line.includes('"HKCategoryTypeIdentifierSleepAnalysis"')) {
         const a = attrs(line);
         if (!/Asleep/.test(a.value || '')) return;
@@ -214,6 +220,8 @@ export async function readHealthExport(file, { days = 60, onProgress = () => {} 
   const avg = l => l.reduce((a, b) => a + b, 0) / l.length;
   return {
     steps: [...steps].map(([k, m]) => [k, Math.round(maxBySource(m))]),
+    energy: [...energy].map(([k, m]) => [k, Math.round(maxBySource(m))]),
+    weights: [...mass].map(([k, v]) => [k, v.kg]).sort((a, b) => (a[0] < b[0] ? -1 : 1)),
     sleep: [...sleep].map(([k, m]) => { const best = [...m.values()].sort((a, b) => b.min - a.min)[0]; return [k, best]; }),
     rhr: [...rhr].map(([k, l]) => [k, Math.round(avg(l))]),
     hrv: [...hrv].map(([k, l]) => [k, Math.round(avg(l))]),
@@ -223,11 +231,32 @@ export async function readHealthExport(file, { days = 60, onProgress = () => {} 
 
 const hm = ts => { const d = new Date(ts); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
+/** Přidá načtené tréninky; ty, které už v aplikaci jsou (stejný začátek), přeskočí. */
+export function addWorkouts(s, list, maxHr, src) {
+  const sum = { workouts: 0, skipped: 0 };
+  for (const w of list) {
+    if (s.workouts.some(x => Math.abs(x.start - w.start) < 120000)) { sum.skipped++; continue; }
+    const type = ACTIVITY[w.act] || 'other';
+    const rpe = w.avgHr ? Math.min(9, Math.max(2, Math.round((w.avgHr / maxHr - 0.5) * 20))) : 5;
+    s.workouts.push({
+      id: uid(), type, label: type === 'other' ? (LABELS[w.act] || w.act.replace(/([a-z])([A-Z])/g, '$1 $2')) : undefined,
+      start: w.start, end: w.end, duration: w.duration, distance: Math.round(w.distance), elev: Math.round(w.elev),
+      steps: w.steps, kcal: Math.round(w.kcal) || workoutKcal(type, w.distance, w.duration), avgHr: w.avgHr || null, maxHr: w.maxHr || null, hr: [],
+      rpe, note: '', laps: [], route: w.route || [], src,
+    });
+    sum.workouts++;
+  }
+  s.workouts.sort((a, b) => b.start - a.start);
+  return sum;
+}
+
 /** Uloží načtená data do aplikace. Vrací souhrn. */
 export function applyHealthData(data, maxHr = 190) {
-  const sum = { days: 0, nights: 0, workouts: 0, skipped: 0 };
+  const sum = { days: 0, nights: 0, workouts: 0, skipped: 0, weights: 0 };
   update(s => {
     for (const [k, v] of data.steps) { const d = day(k); if (v > (d.steps || 0)) d.steps = v; sum.days++; }
+    for (const [k, v] of data.energy || []) if (v > 0) { const d = day(k); d.activeKcal = Math.max(d.activeKcal || 0, v); }
+    for (const [k, kg] of data.weights || []) { setWeight(s, k, kg); sum.weights++; }
     const vit = new Map();
     for (const [k, v] of data.rhr) vit.set(k, { ...(vit.get(k) || {}), rhr: v });
     for (const [k, v] of data.hrv) vit.set(k, { ...(vit.get(k) || {}), hrv: v });
@@ -242,19 +271,8 @@ export function applyHealthData(data, maxHr = 190) {
       if (v.rhr > 25 && v.rhr < 130) c.rhr = v.rhr;
       if (v.hrv > 5 && v.hrv < 250) c.hrv = v.hrv;
     }
-    for (const w of data.workouts) {
-      if (s.workouts.some(x => Math.abs(x.start - w.start) < 120000)) { sum.skipped++; continue; }
-      const type = ACTIVITY[w.act] || 'other';
-      const rpe = w.avgHr ? Math.min(9, Math.max(2, Math.round((w.avgHr / maxHr - 0.5) * 20))) : 5;
-      s.workouts.push({
-        id: uid(), type, label: type === 'other' ? (LABELS[w.act] || w.act.replace(/([a-z])([A-Z])/g, '$1 $2')) : undefined,
-        start: w.start, end: w.end, duration: w.duration, distance: Math.round(w.distance), elev: Math.round(w.elev),
-        steps: w.steps, kcal: Math.round(w.kcal), avgHr: w.avgHr || null, maxHr: w.maxHr || null, hr: [],
-        rpe, note: '', laps: [], route: w.route || [], src: 'health',
-      });
-      sum.workouts++;
-    }
-    s.workouts.sort((a, b) => b.start - a.start);
+    Object.assign(sum, addWorkouts(s, data.workouts, maxHr, 'health'));
+    if (sum.weights) stampTargets();
     s.health = { lastImport: Date.now() };
   });
   return sum;

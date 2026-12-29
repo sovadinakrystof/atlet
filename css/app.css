@@ -416,3 +416,49 @@ button.card { width: 100%; }
 
 .sheet > * { flex-shrink: 0; }
 label.btn { display: inline-flex; align-items: center; justify-content: center; }
+
+/* ---------- Strava: karta kalorií, týden a kalendář ---------- */
+.kcal-card { flex-direction: row; align-items: center; gap: 26px; padding: 28px 26px; }
+.kcal-num { font-family: var(--font-display); font-weight: 700; font-size: 38px; line-height: 1.05; }
+.macro-card { padding: 22px 20px 18px; gap: 18px; }
+.chip-ico.sm { width: 32px; height: 32px; border-radius: 10px; }
+.icon-btn.sm { width: 36px; height: 36px; }
+.icon-btn:disabled { opacity: .35; }
+.week-nav { display: flex; align-items: center; justify-content: space-between; }
+.week-label { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--border); background: var(--surface); font-size: 13px; font-weight: 700; }
+.day .dot { width: 5px; height: 5px; border-radius: 50%; background: transparent; }
+.day .dot.on { background: var(--accent); }
+.day.sel .dot.on { background: var(--on-accent); }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.cal-day { position: relative; min-width: 0; height: 54px; padding: 5px 5px 7px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
+.cal-day .t-s { font-size: 13px; line-height: 1.2; }
+.cal-day .k { font-size: 10px; line-height: 1.2; color: var(--muted); font-weight: 600; min-height: 12px; }
+.cal-day .bar { width: 100%; height: 3px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.cal-day .bar b { display: block; height: 100%; background: var(--accent); }
+.cal-day .tr { position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
+.cal-day.today { border-color: var(--muted); }
+.cal-day.sel { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.cal-day:disabled { opacity: .35; }
+
+/* ---------- Stav potraviny a řetězec ---------- */
+.state { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px 2px 5px; border-radius: 7px; font-size: 11px; font-weight: 700; line-height: 1.4; vertical-align: middle; white-space: nowrap; }
+.state.raw { background: rgba(74, 222, 128, .15); color: #4ADE80; }
+.state.done { background: var(--orange-soft); color: var(--orange); }
+.state:has(.sr) { padding: 3px; }
+.chain { padding: 2px 7px; border-radius: 7px; background: var(--blue-soft); color: var(--blue); font-size: 11px; font-weight: 700; line-height: 1.4; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.chips-row.scroll { flex-wrap: nowrap; overflow-x: auto; margin: 0 calc(var(--screen) * -1); padding: 0 var(--screen); scrollbar-width: none; }
+.chips-row.scroll::-webkit-scrollbar { display: none; }
+.chips-row.scroll button { flex: none; }
+
+/* ---------- Cíle a váha ---------- */
+.goal-card { gap: 10px; border-color: var(--accent); background: linear-gradient(135deg, rgba(200,241,53,.12), var(--surface) 70%); }
+.input.big { height: 56px; font-size: 22px; font-weight: 700; }
+.weight-line { width: 100%; height: 96px; display: block; overflow: visible; }
+.input[type="date"], .input[type="time"] { min-width: 0; appearance: none; -webkit-appearance: none; }
+@media (max-width: 360px) {
+  .kcal-card { gap: 18px; padding: 24px 18px; }
+  .kcal-card .ring { --s: 118px !important; }
+  .kcal-num { font-size: 32px; }
+}
+@media (max-width: 360px) { .field > span [id^="s-"] { display: none; } }

@@ -20,14 +20,14 @@ function loopRoute(lat, lon, km) {
 export function loadDemo() {
   const now = new Date();
   const profile = { name: 'Jakub Novák', sex: 'm', age: 29, height: 181, weight: 74, sport: 'Běh', city: 'Praha', since: addDays(now, -280).getTime() };
-  const workouts = [], days = {}, checkins = {};
+  const workouts = [], days = {}, checkins = {}, weights = {};
 
   for (let i = 55; i >= 0; i--) {
     const d = addDays(now, -i), key = dateKey(d), dow = (d.getDay() + 6) % 7;
     const dd = emptyDay();
     dd.steps = i === 0 ? Math.round(rnd(5200, 8600)) : Math.round(rnd(6000, 14500));
     dd.water = i === 0 ? 1875 : Math.round(rnd(1800, 3200) / 375) * 375;
-    if (i <= 6) {
+    if (i <= 30) {
       const eat = name => { const f = FOODS.find(x => x.name === name), k = f.servingG / 100, v = f.per100;
         return { id: uid(), t: d.getTime(), name: f.name, amount: `${f.servingG} g`, kcal: Math.round(v.kcal * k), protein: +(v.protein * k).toFixed(1), carbs: +(v.carbs * k).toFixed(1), fat: +(v.fat * k).toFixed(1) }; };
       const items = n => Array.from({ length: n }, () => eat(pick(MENU)));
@@ -37,6 +37,7 @@ export function loadDemo() {
       if (i > 0) dd.meals.dinner = items(2);
     }
     days[key] = dd;
+    if (i % 3 === 0) weights[key] = +(74 + i * 0.04 + rnd(-0.3, 0.3)).toFixed(1);
 
     if (i <= 20) {
       const sleepMin = Math.round(rnd(380, 500));
@@ -64,8 +65,8 @@ export function loadDemo() {
   }
   workouts.sort((a, b) => b.start - a.start);
   replaceState({
-    profile, days, checkins, workouts, customFoods: [],
+    profile: { ...profile, weight: weights[dateKey(now)] }, days, checkins, weights, workouts, customFoods: [],
     settings: { stepGoal: 10000, stepCounting: false, waterGoal: 3000, kcalGoal: 2600 },
-    goal: { name: 'Pražský maraton 2027', date: dateKey(addDays(now, 126)), target: '3:15:00', created: addDays(now, -98).getTime() },
+    goal: { type: 'race', name: 'Pražský maraton 2027', date: dateKey(addDays(now, 126)), target: '3:15:00', created: addDays(now, -98).getTime() },
   });
 }

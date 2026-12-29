@@ -5,11 +5,12 @@ const listeners = new Set();
 const empty = () => ({
   version: 1,
   profile: null,          // { name, sex, age, height, weight, sport, city, since }
-  settings: { stepGoal: 10000, stepCounting: false, waterGoal: 3000, kcalGoal: null },
-  goal: null,             // { name, date, target, created }
-  days: {},               // 'YYYY-MM-DD' -> { steps, water, meals: { breakfast: [], lunch: [], snack: [], dinner: [] } }
+  settings: { stepGoal: 10000, stepCounting: false, waterGoal: 3000, kcalGoal: null, macros: {} }, // macros: { protein, carbs, fat } v gramech, chybějící = automaticky
+  goal: null,             // hlavní cíl, tvar podle typu viz js/goals.js
+  days: {},               // 'YYYY-MM-DD' -> { steps, water, meals: {…}, targets?, activeKcal? }
   workouts: [],           // dokončené tréninky
   checkins: {},           // 'YYYY-MM-DD' -> ranní check-in
+  weights: {},            // 'YYYY-MM-DD' -> tělesná váha v kg
   customFoods: [],        // vlastní potraviny
 });
 

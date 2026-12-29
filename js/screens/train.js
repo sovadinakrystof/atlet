@@ -25,7 +25,7 @@ export function render() {
     <div class="col gap-2"><span class="b-s muted">Záznam aktivity</span><span class="t-l">Trénink</span></div>
     ${SIM || navigator.bluetooth
       ? `<button class="icon-btn ${hr.connected ? 'lime' : ''}" data-act="hr" type="button" aria-label="Tepový pás">${icon('heart', 's20')}</button>`
-      : `<button class="icon-btn" data-act="watch" type="button" aria-label="Apple Watch">${icon('watch', 's20')}</button>`}
+      : `<button class="icon-btn" data-act="watch" type="button" aria-label="Data z hodinek">${icon('watch', 's20')}</button>`}
   </header>
 
   ${active ? `
@@ -49,15 +49,15 @@ export function render() {
         <span class="b-s muted">${hr.connected ? `${esc(hr.name)} · ${hr.bpm || '–'} bpm` : 'Volitelné – Bluetooth hrudní pás nebo hodinky'}</span></div>
       <button class="btn secondary sm" data-act="hr" type="button">${hr.connected ? 'Odpojit' : 'Připojit'}</button>
     </div>
-  </div>` : `
+  </div>` : ''}
   <div class="card">
     <div class="row gap-12">
       <span class="chip-ico bg-teal">${icon('watch', 's20')}</span>
-      <div class="col gap-2 grow"><span class="t-s">Apple Watch</span>
-        <span class="b-s muted">Tréninky, tep a trasy z hodinek načteš z aplikace Zdraví</span></div>
+      <div class="col gap-2 grow"><span class="t-s">Apple Watch a Garmin</span>
+        <span class="b-s muted">Načti z hodinek tréninky, kalorie, tep a trasy</span></div>
       <button class="btn secondary sm" data-act="watch" type="button">Načíst</button>
     </div>
-  </div>`}
+  </div>
 
   <button class="btn primary full" data-act="start" type="button" style="height:58px;border-radius:29px;font-size:16px">${icon('play', 's20')}Začít trénink · ${t.label}</button>
   <p class="b-s muted" style="margin:-8px 8px 0;text-align:center">${t.gps ? 'Trasa se zaznamenává přes GPS. Nech aplikaci otevřenou – obrazovka zůstane zapnutá.' : 'Měří se čas, kalorie a tep z pásu.'}</p>`}
@@ -72,7 +72,7 @@ export function rowHtml(w) {
   return `<button class="list-row" data-act="workout" data-id="${w.id}" type="button">
     <span class="chip-ico lg bg-${t.color === 'accent' ? 'accent' : t.color}">${icon(t.icon, 's22')}</span>
     <div class="col gap-2 grow"><span class="t-s">${t.label}${w.distance ? ` · ${fmtKm(w.distance)} km` : ''}</span>
-      <span class="b-s muted">${fmtDateShort(w.start)}, ${fmtClock(w.start)} · ${fmtDurShort(w.duration)}${w.src === 'health' ? ' · Apple Watch' : ''}</span></div>
+      <span class="b-s muted">${fmtDateShort(w.start)}, ${fmtClock(w.start)} · ${fmtDurShort(w.duration)}${w.src === 'health' ? ' · Zdraví' : w.src === 'garmin' ? ' · Garmin' : ''}</span></div>
     <span class="t-s num">${fmtInt(w.kcal)} <span class="b-s muted">kcal</span></span>
   </button>`;
 }

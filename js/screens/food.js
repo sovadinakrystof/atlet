@@ -1,10 +1,12 @@
 // 03 — Strava: kalorie, makra, jídla, pitný režim, přidávání potravin a čtečka čárových kódů.
 import { getState, update, day, dateKey, parseKey, addDays, peekDay, uid } from '../store.js';
-import { MEALS, dayTotals, kcalGoal, macroGoals, fmtInt, fmtDec, fmtDateLong, weekStart, dayShort } from '../calc.js';
+import { MEALS, dayTotals, targetsFor, stampTargets, fmtInt, fmtDec, fmtDateLong, fmtDateShort, fmtMonthYear, fmtDurShort, weekStart, dayShort, cap } from '../calc.js';
 import { esc, icon, ring, openSheet, toast, num } from '../ui.js';
-import { searchFoods, searchWorld, lookupBarcode, productImage, loadLocal, DB_INFO } from '../foods.js';
+import { searchFoods, searchWorld, lookupBarcode, productImage, loadLocal, variantsOf, stateOf, CHAINS, DB_INFO } from '../foods.js';
 import { startLiveScan, scanImageFile } from '../scanner.js';
 import { nav } from '../services.js';
+import { openTargets } from './targets.js';
+import { rowHtml as workoutRow, openWorkoutDetail } from './train.js';
 
 let selKey = null;
 const GLASSES = 8;
@@ -13,7 +15,8 @@ export function render() {
   const today = dateKey();
   if (!selKey || selKey > today) selKey = today;
   const s = getState(), sel = parseKey(selKey);
-  const t = dayTotals(selKey), kg = kcalGoal(), mg = macroGoals();
+  const isToday = selKey === today;
+  const t = dayTotals(selKey), mg = targetsFor(selKey), kg = mg.kcal;
   const remaining = kg - t.kcal;
   const ws = weekStart(sel);
   const d = peekDay(selKey);
@@ -28,29 +31,39 @@ export function render() {
     </div>
   </header>
 
-  <div class="days">
-    ${Array.from({ length: 7 }, (_, i) => { const x = addDays(ws, i), k = dateKey(x);
-      return `<button class="day ${k === selKey ? 'sel' : ''}" data-act="day" data-key="${k}" type="button" ${k > today ? 'disabled' : ''}>
-        <span class="b-s muted" style="font-size:11px">${dayShort(x)}</span>
-        <span class="t-s num">${x.getDate()}</span></button>`; }).join('')}
-  </div>
-
-  <div class="card row gap-18" style="flex-direction:row;align-items:center">
-    ${ring(128, 12, t.kcal / kg, remaining >= 0 ? 'accent' : 'red', `<span class="d-l num">${fmtInt(Math.abs(remaining))}</span><span class="b-s muted" style="font-size:11px">${remaining >= 0 ? 'zbývá kcal' : 'kcal nad cílem'}</span>`)}
-    <div class="col gap-14 grow">
-      ${[['Přijato', t.kcal, 'food', 'orange'], ['Spáleno', t.burned, 'flame', 'red'], ['Denní cíl', kg, 'bolt', 'accent']].map(([l, v, ic, c]) => `
-      <div class="row gap-10"><span class="chip-ico bg-${c}">${icon(ic, 's18')}</span>
-        <div class="col"><span class="b-s muted" style="font-size:11px">${l}</span><span class="t-s num">${fmtInt(v)} kcal</span></div></div>`).join('')}
+  <div class="col gap-10">
+    <div class="week-nav">
+      <button class="icon-btn sm" data-act="week" data-n="-7" type="button" aria-label="Předchozí týden">${icon('back', 's18')}</button>
+      <button class="week-label" data-act="calendar" type="button">${icon('calendar', 's16')}<span>${isToday ? 'Tento týden' : `${ws.getDate()}. ${ws.getMonth() + 1}. – ${addDays(ws, 6).getDate()}. ${addDays(ws, 6).getMonth() + 1}.`}</span></button>
+      <button class="icon-btn sm" data-act="week" data-n="7" type="button" aria-label="Další týden" ${dateKey(addDays(ws, 7)) > today ? 'disabled' : ''}>${icon('chevron', 's18')}</button>
+    </div>
+    <div class="days">
+      ${Array.from({ length: 7 }, (_, i) => { const x = addDays(ws, i), k = dateKey(x), e = k > today ? 0 : dayTotals(k).kcal;
+        return `<button class="day ${k === selKey ? 'sel' : ''}" data-act="day" data-key="${k}" type="button" ${k > today ? 'disabled' : ''}>
+          <span class="b-s muted" style="font-size:11px">${dayShort(x)}</span>
+          <span class="t-s num">${x.getDate()}</span><i class="dot ${e ? 'on' : ''}"></i></button>`; }).join('')}
     </div>
   </div>
 
-  <div class="card row" style="flex-direction:row">
+  <div class="card kcal-card">
+    ${ring(140, 10, t.kcal / kg, remaining >= 0 ? 'accent' : 'red', `<span class="kcal-num num">${fmtInt(Math.abs(remaining))}</span><span class="b-s muted" style="font-size:11px">${remaining >= 0 ? (isToday ? 'zbývá kcal' : 'kcal do cíle') : 'kcal nad cílem'}</span>`)}
+    <div class="col gap-16 grow">
+      ${[['Přijato', t.kcal, 'food', 'orange'], ['Spáleno', t.burned, 'flame', 'red'], ['Denní cíl', kg, 'target', 'accent']].map(([l, v, ic, c]) => `
+      <div class="row gap-10"><span class="chip-ico sm bg-${c}">${icon(ic, 's16')}</span>
+        <div class="col"><span class="b-s muted" style="font-size:11px">${l}</span><span class="t-s num" style="white-space:nowrap">${fmtInt(v)} kcal</span></div></div>`).join('')}
+    </div>
+  </div>
+
+  <div class="card macro-card">
+    <div class="row">
     ${[['Bílkoviny', t.protein, mg.protein, 'blue'], ['Sacharidy', t.carbs, mg.carbs, 'orange'], ['Tuky', t.fat, mg.fat, 'violet']].map(([l, v, g, c]) => `
     <div class="macro-col">
-      ${ring(64, 7, v / g, c, `<span class="t-s num" style="font-size:13px">${Math.round(v / g * 100)} %</span>`)}
+      ${ring(64, 7, g ? v / g : 0, c, `<span class="t-s num" style="font-size:13px">${g ? Math.round(v / g * 100) + ' %' : '–'}</span>`)}
       <span class="b-s muted">${l}</span>
       <span class="t-s num" style="font-size:13px">${fmtInt(v)} / ${fmtInt(g)} g</span>
     </div>`).join('')}
+    </div>
+    <button class="btn secondary sm full" data-act="targets" type="button">${icon('sliders', 's16')}Nastavit kalorie a živiny</button>
   </div>
 
   <div class="section-head"><span class="t-m">Jídla</span><span class="b-s muted">${fmtInt(t.kcal)} kcal</span></div>
@@ -65,6 +78,15 @@ export function render() {
       </div>`; }).join('')}
   </div>
 
+  <div class="section-head"><span class="t-m">Aktivita</span><span class="b-s muted">${isToday ? 'Dnes' : fmtDateShort(sel)}</span></div>
+  <div class="card">
+    <div class="n100" style="grid-template-columns:repeat(3,1fr)">
+      ${[[fmtInt(t.steps), 'kroků'], [fmtInt(t.burned), 'kcal spáleno'], [t.activeMs ? fmtDurShort(t.activeMs) : '–', 'trénink']].map(([v, l]) => `<div><span class="t-s num" style="white-space:nowrap">${v}</span><span class="b-s muted" style="font-size:11px">${l}</span></div>`).join('')}
+    </div>
+    ${s.weights?.[selKey] ? `<div class="row between"><span class="row gap-10 b-m muted">${icon('scale', 's18')}Váha</span><span class="t-s num">${fmtDec(s.weights[selKey], 1)} kg</span></div>` : ''}
+  </div>
+  ${t.workouts.length ? `<div class="list" style="margin-top:-8px">${t.workouts.map(workoutRow).join('')}</div>` : ''}
+
   <div class="card">
     <div class="row between">
       <div class="row gap-10"><span class="chip-ico bg-teal">${icon('drop', 's18')}</span><span class="t-s">Pitný režim</span></div>
@@ -78,8 +100,49 @@ const mealLabel = k => MEALS.find(m => m.key === k)?.label || '';
 function defaultMeal() { const h = new Date().getHours(); return h < 10 ? 'breakfast' : h < 15 ? 'lunch' : h < 17 ? 'snack' : 'dinner'; }
 
 function addItem(meal, item) {
-  update(s => { day(selKey || dateKey()).meals[meal].push({ id: uid(), t: Date.now(), ...item }); });
-  toast(`Přidáno: ${item.name} (${fmtInt(item.kcal)} kcal)`);
+  const k = selKey || dateKey();
+  update(() => { day(k).meals[meal].push({ id: uid(), t: Date.now(), ...item }); stampTargets(); });
+  toast(`Přidáno${k === dateKey() ? '' : ` k ${fmtDateShort(parseKey(k))}`}: ${item.name} (${fmtInt(item.kcal)} kcal)`);
+}
+
+/** Štítek stavu: zelený lístek = syrové nebo suché, oranžová pánev = tepelně upravené. */
+export const stateBadge = (code, small = false) => { const s = stateOf(code); return s ? `<span class="state ${s.raw ? 'raw' : 'done'}" title="${s.label}">${icon(s.raw ? 'leaf' : 'pan', 's14')}${small ? `<span class="sr">${s.label}</span>` : s.label}</span>` : ''; };
+const chainBadge = p => (p.chain ? `<span class="chain">${CHAINS[p.chain]}</span>` : '');
+
+/** Měsíční kalendář: kolik se který den snědlo oproti cíli; klepnutí otevře den. */
+function openCalendar() {
+  const today = dateKey(), sel = parseKey(selKey);
+  let y = sel.getFullYear(), m = sel.getMonth();
+  openSheet({
+    title: 'Kalendář', eyebrow: 'Klepni na den a uvidíš jídlo i aktivitu',
+    render: () => {
+      const first = new Date(y, m, 1), n = new Date(y, m + 1, 0).getDate(), pad = (first.getDay() + 6) % 7;
+      const days = Array.from({ length: n }, (_, i) => { const k = dateKey(new Date(y, m, i + 1)); return { k, d: i + 1, t: k > today ? null : dayTotals(k), goal: targetsFor(k).kcal }; });
+      const eaten = days.filter(x => x.t?.kcal), avg = f => (eaten.length ? eaten.reduce((a, x) => a + f(x), 0) / eaten.length : 0);
+      const wk = days.reduce((a, x) => a + (x.t?.workouts.length || 0), 0);
+      const cell = x => { const e = x.t?.kcal || 0, over = e > x.goal * 1.05;
+        return `<button class="cal-day ${x.k === selKey ? 'sel' : ''} ${x.k === today ? 'today' : ''}" data-act="pickday" data-key="${x.k}" type="button" ${x.t ? '' : 'disabled'} aria-label="${x.d}. ${m + 1}.${e ? `, ${fmtInt(e)} kcal` : ''}">
+          <span class="t-s num">${x.d}</span><span class="k num">${e ? fmtInt(e) : ''}</span>
+          <i class="bar"><b style="width:${Math.min(100, e / x.goal * 100)}%;${over ? 'background:var(--red)' : ''}"></b></i>
+          ${x.t?.workouts.length ? '<i class="tr"></i>' : ''}</button>`; };
+      return `
+      <div class="week-nav">
+        <button class="icon-btn sm" data-act="mon" data-n="-1" type="button" aria-label="Předchozí měsíc">${icon('back', 's18')}</button>
+        <span class="t-s">${cap(fmtMonthYear(first))}</span>
+        <button class="icon-btn sm" data-act="mon" data-n="1" type="button" aria-label="Další měsíc" ${dateKey(new Date(y, m + 1, 1)) > today ? 'disabled' : ''}>${icon('chevron', 's18')}</button>
+      </div>
+      <div class="cal">${['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'].map(d => `<span class="b-s muted" style="text-align:center">${d}</span>`).join('')}${'<span></span>'.repeat(pad)}${days.map(cell).join('')}</div>
+      <div class="n100" style="grid-template-columns:repeat(3,1fr)">
+        ${[[eaten.length ? fmtInt(avg(x => x.t.kcal)) : '–', 'ø přijato kcal'], [eaten.length ? fmtInt(avg(x => x.t.burned)) : '–', 'ø spáleno kcal'], [wk, 'tréninků']].map(([v, l]) => `<div><span class="t-s num">${v}</span><span class="b-s muted" style="font-size:11px">${l}</span></div>`).join('')}
+      </div>
+      <p class="b-s muted" style="margin:0">Průměry počítají jen dny se zapsaným jídlem. Proužek ukazuje, kolik z denního cíle jsi snědl. Modrá tečka znamená trénink.</p>
+      ${selKey !== today ? '<button class="btn secondary full" data-act="pickday" data-key="' + today + '" type="button">Zpět na dnešek</button>' : ''}`;
+    },
+    actions: {
+      mon(el, sh) { m += +el.dataset.n; if (m < 0) { m = 11; y--; } if (m > 11) { m = 0; y++; } sh.rerender(); },
+      pickday(el, sh) { selKey = el.dataset.key; sh.close(); nav.refresh(); document.getElementById('view-food').scrollTop = 0; },
+    },
+  });
 }
 
 function openMeal(meal) {
@@ -88,7 +151,7 @@ function openMeal(meal) {
     render: () => {
       const items = peekDay(selKey).meals[meal] || [];
       return `${items.length ? `<div class="card" style="gap:0;padding:6px 14px">${items.map(x => `
-        <div class="food-item"><div class="col gap-2 grow"><span class="t-s">${esc(x.name)}</span>
+        <div class="food-item"><div class="col gap-2 grow"><span class="t-s">${esc(x.name)}${x.state ? ' ' + stateBadge(x.state, true) : ''}</span>
           <span class="b-s muted">${esc(x.amount || '')} · B ${fmtInt(x.protein)} g · S ${fmtInt(x.carbs)} g · T ${fmtInt(x.fat)} g</span></div>
           <span class="t-s num">${fmtInt(x.kcal)}</span>
           <button class="icon-btn" data-act="del" data-id="${x.id}" type="button" aria-label="Odebrat" style="width:36px;height:36px">${icon('trash', 's16')}</button></div>`).join('')}</div>`
@@ -104,12 +167,24 @@ function openMeal(meal) {
 
 /** Panel přidání potraviny: hledání, vlastní položka, čárový kód (kamera / fotka / ručně). */
 export function openAdd(meal = defaultMeal(), tab = 'search') {
-  const st = { meal, tab, q: '', picked: null, factor: 1, grams: 100, stop: null, scanning: false, loading: null, hits: [], world: null, db: 'load' };
+  const st = { meal, tab, q: '', picked: null, factor: 1, grams: 100, stop: null, scanning: false, loading: null, hits: [], world: null, db: 'load', chain: '' };
   let worldTimer = 0, worldRun = 0;
   const stopCam = () => { st.scanning = false; if (st.stop) { st.stop(); st.stop = null; } };
 
   const valsHtml = v => `<span class="d-m num">${fmtInt(v.kcal)} <span class="b-s muted">kcal</span></span>
     <span class="b-s muted">B ${fmtInt(v.protein)} · S ${fmtInt(v.carbs)} · T ${fmtInt(v.fat)} g</span>`;
+
+  // syrové × upravené: vysvětlení, kdy vážit, a přepnutí na druhý stav stejné potraviny
+  const stateHtml = p => {
+    const s = stateOf(p.state); if (!s) return '';
+    const vs = variantsOf(p);
+    const tip = p.state === 'd' ? 'Hodnoty platí pro suchý stav. Važ před uvařením.' : s.raw ? 'Hodnoty platí za syrova. Važ před tepelnou úpravou.' : 'Hodnoty platí po úpravě. Važ hotové jídlo.';
+    return `<div class="col gap-8">
+      ${vs.length > 1 ? `<span class="lbl muted">V jakém stavu to vážíš?</span><div class="chips-row">${vs.map((v, i) => { const x = stateOf(v.state);
+        const dup = vs.filter(o => o.state === v.state).length > 1;
+        return `<button class="${v === p ? 'sel' : ''}" data-act="variant" data-i="${i}" type="button"><span class="row gap-6">${icon(x.raw ? 'leaf' : 'pan', 's14')}${esc(dup ? v.title : x.label)}</span></button>`; }).join('')}</div>` : ''}
+      <span class="b-s muted">${tip}</span></div>`;
+  };
 
   // potvrzení naskenovaného produktu (hodnoty na 100 g)
   const productHtml = () => {
@@ -123,9 +198,11 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
         <div class="col gap-4 grow" style="min-width:0">
           <span class="t-s">${esc(p.title)}</span>
           <span class="b-s muted">${esc([p.brand, p.quantity || (p.packageG ? `${fmtInt(p.packageG)} g` : '')].filter(Boolean).join(' · ') || (p.src === 'basic' ? 'Základní potravina' : 'Neznámá značka'))}</span>
+          ${p.state || p.chain ? `<span class="row gap-6 wrap">${stateBadge(p.state)}${chainBadge(p)}</span>` : ''}
           ${p.code ? `<span class="row gap-6 b-s muted">${p.nutri ? `<span class="nutri ${p.nutri}">${p.nutri.toUpperCase()}</span>Nutri-Score ·` : ''} EAN ${esc(p.code)}</span>` : ''}
         </div>
       </div>
+      ${stateHtml(p)}
       <div class="col gap-8"><span class="lbl muted">Na 100 g</span>
         <div class="n100">
           ${[['kcal', p.per100.kcal], ['Bílkoviny', p.per100.protein], ['Sacharidy', p.per100.carbs], ['Tuky', p.per100.fat]].map(([l, x], i) =>
@@ -158,19 +235,19 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
       <button class="btn primary full" data-act="confirm" type="button">Přidat do: ${mealLabel(st.meal)}</button></div>`;
   };
   const listHtml = () => {
-    const r = searchFoods(st.q, getState().customFoods);
+    const r = searchFoods(st.q, getState().customFoods, st.chain);
     const have = new Set(r.products.map(p => p.code));
-    const world = (st.world?.list || []).filter(p => !have.has(p.code));
+    const world = (st.world?.list || []).filter(p => !have.has(p.code) && (!st.chain || p.chains.includes(st.chain)));
     st.hits = [];
     const row = f => {
       const i = st.hits.push(f) - 1, sub = f.per100 ? [f.brand, 'na 100 g'].filter(Boolean).join(' · ') : f.portion;
       return `<button class="food-item" data-act="pick" data-i="${i}" type="button">
-      <div class="col gap-2 grow" style="min-width:0"><span class="t-s">${esc(f.title || f.name)}</span><span class="b-s muted">${esc(sub)}</span></div>
+      <div class="col gap-2 grow" style="min-width:0"><span class="t-s">${esc(f.title || f.name)}</span><span class="row gap-6 wrap b-s muted">${stateBadge(f.state)}${chainBadge(f)}<span>${esc(sub)}</span></span></div>
       <span class="t-s num" style="white-space:nowrap">${fmtInt((f.per100 || f).kcal)} <span class="b-s muted">kcal</span></span></button>`;
     };
     const group = (label, items) => (items.length ? `<span class="lbl muted food-group">${label}</span>${items.map(row).join('')}` : '');
-    const html = group('Moje potraviny', r.own) + group('Základní potraviny', r.basic) + group('Česko a Slovensko', r.products) + group('Zahraniční produkty', world);
-    const busy = st.db === 'load' ? 'Načítám databázi…' : st.world?.busy ? 'Hledám v zahraničních produktech…'
+    const html = group('Moje potraviny', r.own) + group('Základní potraviny', r.basic) + group(st.chain ? `Produkty ${CHAINS[st.chain]}` : 'Obchody v Česku a okolí', r.products) + group('Další produkty z Evropy', world);
+    const busy = st.db === 'load' ? 'Načítám databázi…' : st.world?.busy ? 'Hledám v dalších evropských produktech…'
       : st.db === 'fail' ? 'Databázi produktů se nepodařilo načíst. Zkontroluj připojení.' : '';
     return html + (busy ? `<div class="b-s muted food-note">${busy}</div>` : '')
       || '<div class="empty b-m">Nic nenalezeno. Zkus jiný název, záložku „Čárový kód“ nebo „Vlastní“.</div>';
@@ -201,6 +278,7 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
       <div class="tabs-seg">${[['search', 'Hledat'], ['custom', 'Vlastní'], ['scan', 'Čárový kód']].map(([k, l]) => `<button class="${k === st.tab ? 'sel' : ''}" data-act="tab" data-k="${k}" type="button">${l}</button>`).join('')}</div>
       ${st.tab === 'search' ? `
         <label class="field"><input class="input" id="food-q" type="search" placeholder="Hledat potravinu…" value="${esc(st.q)}" autocomplete="off"></label>
+        <div class="chips-row scroll" role="group" aria-label="Obchod">${[['', 'Vše'], ...Object.entries(CHAINS)].map(([k, l]) => `<button class="${k === st.chain ? 'sel' : ''}" data-act="chain" data-k="${k}" type="button">${l}</button>`).join('')}</div>
         <div class="card" id="food-list" style="gap:0;padding:2px 14px">${listHtml()}</div>
         <p class="b-s muted" style="margin:0">Data: Open Food Facts (ODbL) a USDA. Hodnoty jsou orientační.</p>` : ''}
       ${st.tab === 'custom' ? `
@@ -237,6 +315,12 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
       meal(el, sh) { if (st.scanning) { st.meal = el.dataset.k; sh.el.querySelectorAll('[data-act="meal"]').forEach(b => b.classList.toggle('sel', b === el)); return; } st.meal = el.dataset.k; sh.rerender(); },
       tab(el, sh) { stopCam(); st.tab = el.dataset.k; sh.rerender(); },
       pick(el, sh) { const f = st.hits[+el.dataset.i]; if (!f) return; st.factor = 1; showProduct(f, sh); },
+      chain(el, sh) {
+        st.chain = el.dataset.k;
+        sh.el.querySelectorAll('[data-act="chain"]').forEach(b => b.classList.toggle('sel', b === el));
+        showList(sh);
+      },
+      variant(el, sh) { const v = variantsOf(st.picked)[+el.dataset.i]; if (v) { st.picked = v; sh.rerender(); } },
       unpick(_, sh) { st.picked = null; sh.rerender(); },
       fminus(_, sh) { st.factor = Math.max(0.5, st.factor - 0.5); sh.rerender(); },
       fplus(_, sh) { st.factor = Math.min(10, st.factor + 0.5); sh.rerender(); },
@@ -246,7 +330,7 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
         const p = st.picked;
         const v = p.per100 ? scale(p.per100, st.grams / 100) : scale(p, st.factor);
         if (!(v.kcal >= 0) || (p.per100 && !(st.grams > 0))) return toast('Zadej platné množství.');
-        addItem(st.meal, { name: p.name, amount: p.per100 ? `${fmtInt(st.grams)} g` : `${st.factor !== 1 ? fmtDec(st.factor, 1) + '× ' : ''}${p.portion}`, ...v });
+        addItem(st.meal, { name: p.name, ...(p.state ? { state: p.state } : {}), amount: p.per100 ? `${fmtInt(st.grams)} g` : `${st.factor !== 1 ? fmtDec(st.factor, 1) + '× ' : ''}${p.portion}`, ...v });
         sh.close();
       },
       custom(_, sh) {
@@ -325,6 +409,10 @@ function scale(f, k) { return { kcal: Math.round(f.kcal * k), protein: +(f.prote
 
 export const actions = {
   day(el) { selKey = el.dataset.key; nav.refresh(); },
+  week(el) { const k = dateKey(addDays(parseKey(selKey), +el.dataset.n)), t = dateKey(); selKey = k > t ? t : k; nav.refresh(); },
+  calendar: () => openCalendar(),
+  targets: () => openTargets(),
+  workout: el => openWorkoutDetail(el.dataset.id),
   add(el, e) { e?.stopPropagation(); openAdd(el.dataset.meal || defaultMeal()); },
   scan() { openAdd(defaultMeal(), 'scan'); },
   meal(el) { openMeal(el.dataset.meal); },

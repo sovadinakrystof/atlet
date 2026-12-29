@@ -1,21 +1,35 @@
-// Databáze potravin: základní suroviny, české a slovenské produkty (celé v telefonu)
-// a 3,3 milionu čárových kódů z celého světa (stahuje se jen malý blok, který je zrovna potřeba).
+// Databáze potravin: základní suroviny, produkty z obchodů v Česku a okolí (celé v telefonu), hledání
+// v evropských produktech a 3,3 milionu čárových kódů (stahuje se jen malý blok, který je zrovna potřeba).
 import { BASIC } from './basic.js';
 import { norm } from './norm.js';
 
-const DB_VERSION = '2026-12-23';           // datum exportu; po obnovení databáze změnit
-const DB_CACHE = 'atlet-db-' + DB_VERSION;
-export const DB_INFO = { codes: 3328529, date: DB_VERSION };
+// datum exportu; po obnovení databáze změnit (kódy a hledání se obnovují zvlášť)
+const V_CODES = '2026-12-23', V_SEARCH = '2026-12-29';
+const DB_CACHE = 'atlet-db-' + V_SEARCH;
+export const DB_INFO = { codes: 3328529, date: V_SEARCH };
 
-export const FOODS = BASIC.map(([name, label, grams, kcal, protein, carbs, fat, alias = '']) => ({
-  name, title: name, brand: '', servingLabel: label, servingG: grams, src: 'basic',
+/** Obchodní řetězce – písmeno je i ve sloupci databáze (viz tools/foods-chains.mjs). */
+export const CHAINS = { l: 'Lidl', k: 'Kaufland', a: 'Albert', b: 'Billa', p: 'Penny', t: 'Tesco', g: 'Globus', d: 'dm', r: 'Rossmann' };
+
+const STATES = {
+  s: { label: 'Syrové', raw: true }, d: { label: 'Suché', raw: true },
+  v: { label: 'Vařené' }, p: { label: 'Pečené' }, g: { label: 'Grilované' }, f: { label: 'Smažené' }, u: { label: 'Dušené' },
+};
+export const stateOf = code => STATES[code] || null;
+
+export const FOODS = BASIC.map(([name, label, grams, kcal, protein, carbs, fat, alias = '', state = '', group = '']) => ({
+  state, group, name, title: name, brand: '', servingLabel: label, servingG: grams, src: 'basic',
   per100: { kcal, protein, carbs, fat }, hay: ' ' + norm(name + ' ' + alias),
 }));
+
+const order = f => 'sdvpguf'.indexOf(f.state); // syrové před upraveným
+/** Stejná potravina v ostatních stavech (syrová, pečená, …) včetně jí samotné. */
+export const variantsOf = f => (f.group ? FOODS.filter(x => x.group === f.group).sort((a, b) => order(a) - order(b)) : [f]);
 
 /* ---------- stahování a mezipaměť ---------- */
 const openCache = () => ('caches' in self ? caches.open(DB_CACHE).catch(() => null) : null);
 async function grab(file, off, len) {
-  const url = `db/${file}?v=${DB_VERSION}`, key = off == null ? url : `${url}&b=${off}-${len}`;
+  const url = `db/${file}?v=${file.startsWith('codes') ? V_CODES : V_SEARCH}`, key = off == null ? url : `${url}&b=${off}-${len}`;
   const cache = await openCache();
   const hit = await cache?.match(key).catch(() => null);
   if (hit) return hit.arrayBuffer();
@@ -42,20 +56,20 @@ const searchIdx = once(async () => JSON.parse(await unzip(await grab('search.idx
 /* ---------- produkty ---------- */
 const pad = n => String(n).padStart(n < 1e8 ? 8 : 13, '0');
 const pos = v => { const x = parseFloat(v); return x > 0 && x < 5000 ? x : null; };
-// sloupce: kód, název, značka, balení g, porce g, kcal, bílkoviny, sacharidy, tuky, Nutri-Score
+// sloupce: kód, název, značka, balení g, porce g, kcal, bílkoviny, sacharidy, tuky, Nutri-Score, stav, řetězec s vlastní značkou, řetězce kde se prodává
 function product(a) {
   const title = a[1], brand = a[2] && !norm(title).includes(norm(a[2])) ? a[2] : '';
   return {
     code: pad(+a[0]), title, brand, name: [title, brand].filter(Boolean).join(' – '), src: 'off',
     per100: { kcal: +a[5], protein: +a[6], carbs: +a[7], fat: +a[8] },
-    servingG: pos(a[4]), packageG: pos(a[3]), quantity: '', image: '', nutri: a[9] || '',
+    servingG: pos(a[4]), packageG: pos(a[3]), quantity: '', image: '', nutri: a[9] || '', state: a[10] || '', chain: a[11] || '', chains: (a[11] || '') + (a[12] || ''),
   };
 }
 
 let local = null; // [{ a, hay }]
 export const loadLocal = once(async () => {
   const lines = (await unzip(await grab('local.gz'))).split('\n').slice(1);
-  local = lines.map(l => { const a = l.split('\t'); return { a, hay: ' ' + norm(a[1] + ' ' + a[2]) }; });
+  local = lines.map(l => { const a = l.split('\t'); return { a, ch: (a[11] || '') + (a[12] || ''), hay: ' ' + norm(a[1] + ' ' + a[2]) }; });
   // staré verze databáze už nejsou potřeba
   if ('caches' in self) caches.keys().then(ks => ks.filter(k => k.startsWith('atlet-db-') && k !== DB_CACHE).forEach(k => caches.delete(k))).catch(() => {});
   return local.length;
@@ -66,29 +80,32 @@ const words = q => norm(q).split(' ').filter(Boolean);
 const matches = (hay, ws) => ws.every(w => hay.includes(' ' + w));
 const uniq = list => { const seen = new Set(); return list.filter(p => { const k = norm(p.name) + Math.round(p.per100.kcal / 5); return !seen.has(k) && seen.add(k); }); };
 
-function searchIn(ws, custom, limit) {
-  const own = custom.filter(f => matches(' ' + norm(f.name), ws));
-  const starts = f => (f.hay.startsWith(' ' + ws[0]) ? 0 : 1);
-  const basic = FOODS.filter(f => matches(f.hay, ws)).sort((x, y) => starts(x) - starts(y) || x.name.length - y.name.length).slice(0, 12);
+const stem = ws => ws.map(w => (w.length >= 5 ? w.slice(0, -1) : w)); // jiný pád nebo číslo: „jablka“ → „jablk“
+
+function searchIn(ws, custom, limit, chain) {
+  const own = chain ? [] : custom.filter(f => matches(' ' + norm(f.name), ws));
+  const starts = f => (!ws.length || f.hay.startsWith(' ' + ws[0]) ? 0 : 1);
+  const find = w => FOODS.filter(f => matches(f.hay, w)).sort((x, y) => starts(x) - starts(y) || (x.group || x.name).length - (y.group || y.name).length || order(x) - order(y) || x.name.length - y.name.length);
+  const exact = chain ? [] : find(ws), sw = stem(ws);
+  const basic = [...exact, ...(chain ? [] : find(sw).filter(f => !exact.includes(f)))].slice(0, 16);
   const first = [], rest = [];
   if (local) for (const r of local) {
+    if (chain && !r.ch.includes(chain)) continue;
     if (!matches(r.hay, ws)) continue;
-    (starts(r) ? rest : first).push(r);
+    (starts(r) || (chain && r.a[11] !== chain) ? rest : first).push(r);
     if (first.length >= limit) break;
   }
   return { own, basic, products: uniq([...first, ...rest].slice(0, limit).map(r => product(r.a))) };
 }
 
-/** Hledá v telefonu: vlastní potraviny, základní suroviny a česko-slovenské produkty. */
-export function searchFoods(q, custom = [], limit = 60) {
-  let ws = words(q);
-  if (!ws.length) return { own: custom.slice(0, 20), basic: FOODS.slice(0, 40), products: [] };
-  let r = searchIn(ws, custom, limit);
-  if (!r.own.length && !r.basic.length && !r.products.length) { // jiný pád nebo číslo: „jablka“ → „jablk“
-    ws = ws.map(w => (w.length >= 5 ? w.slice(0, -1) : w));
-    r = searchIn(ws, custom, limit);
-  }
-  return r;
+/** Hledá v telefonu: vlastní potraviny, základní suroviny a produkty z obchodů; `chain` omezí hledání na jeden řetězec. */
+export function searchFoods(q, custom = [], chain = '', limit = 60) {
+  const ws = words(q);
+  if (!ws.length) return chain ? searchIn([], custom, limit, chain) : { own: custom.slice(0, 20), basic: FOODS.slice(0, 40), products: [] };
+  const r = searchIn(ws, custom, limit, chain);
+  if (r.own.length || r.products.length) return r;
+  const x = searchIn(stem(ws), custom, limit, chain);
+  return { ...x, basic: r.basic };
 }
 
 /** Hledá podle názvu mezi zahraničními produkty (stáhne jeden blok podle začátku slova). */
@@ -158,6 +175,7 @@ async function lookupOnline(code) {
   const title = (p.product_name_cs || p.product_name || '').trim() || `Produkt ${code}`;
   const brand = (p.brands || '').split(',')[0].trim();
   return {
+    state: '', chain: '', chains: '',
     code, title, brand, name: [title, brand].filter(Boolean).join(' – '), src: 'off',
     per100: { kcal: kcal100, protein: n.proteins_100g || 0, carbs: n.carbohydrates_100g || 0, fat: n.fat_100g || 0 },
     servingG: pos(p.serving_quantity), packageG: pos(p.product_quantity), quantity: (p.quantity || '').replace(/\s*[e℮]$/, ''),

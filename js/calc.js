@@ -36,15 +36,41 @@ export function bmr() {
   const p = profile();
   return 10 * p.weight + 6.25 * p.height - 5 * p.age + (p.sex === 'f' ? -161 : 5);
 }
-export function kcalGoal() {
-  const s = getState().settings;
-  return s.kcalGoal || Math.round((bmr() * 1.55) / 50) * 50;
+export const autoKcal = () => Math.round((bmr() * 1.55) / 50) * 50;
+export const macroKcal = m => Math.round(m.protein * 4 + m.carbs * 4 + m.fat * 9);
+/** Denní cíle z nastavení. Co uživatel nevyplní, dopočítá se (kcal z váhy a věku, sacharidy ze zbytku kalorií). */
+export function buildTargets(kcalSet, set = {}) {
+  const w = profile().weight, has = k => set[k] != null;
+  const all = has('protein') && has('carbs') && has('fat');
+  const kcal = kcalSet || (all ? macroKcal(set) : autoKcal());
+  // když je kalorií málo, ubere se nejdřív z automaticky zvolených tuků a bílkovin
+  let protein = has('protein') ? set.protein : Math.min(Math.round(w * 2), Math.round(kcal * 0.4 / 4));
+  let fat = has('fat') ? set.fat : Math.min(Math.round(w), Math.round(kcal * 0.35 / 9));
+  const carbs = has('carbs') ? set.carbs : Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
+  if (has('carbs') && !all) { // zbytek kalorií připadne na nevyplněnou živinu
+    if (!has('fat')) fat = Math.max(0, Math.round((kcal - protein * 4 - carbs * 4) / 9));
+    else if (!has('protein')) protein = Math.max(0, Math.round((kcal - fat * 9 - carbs * 4) / 4));
+  }
+  return { kcal, protein, carbs, fat };
 }
-export function macroGoals() {
-  const w = profile().weight, kcal = kcalGoal();
-  const protein = Math.round(w * 2), fat = Math.round(w * 1);
-  const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
-  return { protein, carbs, fat };
+export function currentTargets() { const s = getState().settings; return buildTargets(s.kcalGoal, s.macros); }
+/** Cíle platné v daný den: minulé dny si pamatují, jaké cíle tehdy byly nastavené. */
+export function targetsFor(key = dateKey()) {
+  return (key < dateKey() && getState().days[key]?.targets) || currentTargets();
+}
+/** Uloží dnešní cíle ke dni, aby pozdější změna nepřepsala historii. */
+export function stampTargets() { const k = dateKey(), d = getState().days[k]; if (d) d.targets = currentTargets(); }
+export const kcalGoal = key => targetsFor(key).kcal;
+export const macroGoals = key => targetsFor(key);
+
+// ---------- tělesná váha ----------
+/** Záznamy váhy od nejstaršího: [{ key, kg }]. */
+export const weightLog = () => Object.entries(getState().weights || {}).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([key, kg]) => ({ key, kg }));
+export const lastWeight = () => weightLog().pop() || null;
+/** Zapíše váhu ke dni; nejnovější záznam se propíše i do profilu (počítají se z ní kalorie). */
+export function setWeight(s, key, kg) {
+  (s.weights ||= {})[key] = kg;
+  if (s.profile && Object.keys(s.weights).every(k => k <= key)) s.profile.weight = kg;
 }
 
 // ---------- energie ----------
@@ -75,8 +101,9 @@ export function dayTotals(key) {
   const ws = workoutsOn(key);
   const wSteps = ws.reduce((a, w) => a + (w.steps || 0), 0);
   const wKcal = ws.reduce((a, w) => a + (w.kcal || 0), 0);
-  const burned = Math.round(stepsKcal(Math.max(0, d.steps - wSteps)) + wKcal);
-  return { ...t, burned, steps: d.steps, water: d.water, workouts: ws };
+  // aktivní kalorie z hodinek mají přednost před odhadem z kroků
+  const burned = Math.round(d.activeKcal ? Math.max(d.activeKcal, wKcal) : stepsKcal(Math.max(0, d.steps - wSteps)) + wKcal);
+  return { ...t, burned, steps: d.steps, water: d.water, workouts: ws, activeMs: ws.reduce((a, w) => a + w.duration, 0) };
 }
 
 // ---------- zátěž a připravenost ----------

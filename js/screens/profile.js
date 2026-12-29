@@ -1,37 +1,19 @@
 // 05 — Profil a pokrok: profil, hlavní cíl, objem tréninku, osobní rekordy, nastavení.
-import { getState, update, dateKey, parseKey, replaceState, resetState } from '../store.js';
-import { profile, initials, monthStats, weeklyVolume, records, level, kcalGoal, SPORTS, fmtInt, fmtDec, fmtRace, fmtMonthYear, cap } from '../calc.js';
-import { esc, icon, progress, openSheet, confirmSheet, toast, num, avatar, squareImage } from '../ui.js';
+import { getState, update, dateKey, replaceState, resetState } from '../store.js';
+import { profile, initials, monthStats, weeklyVolume, records, level, currentTargets, setWeight, stampTargets, SPORTS, fmtInt, fmtDec, fmtRace, fmtMonthYear, cap } from '../calc.js';
+import { esc, icon, openSheet, confirmSheet, toast, num, avatar, squareImage } from '../ui.js';
 import { hr, connectHr, steps, enableStepCounting, disableStepCounting, nav } from '../services.js';
 import { loadDemo } from '../demo.js';
 import { openHealthSheet } from './watch.js';
+import { openTargets } from './targets.js';
+import { goalCard, openGoal } from '../goals.js';
 
 export function render() {
   const s = getState(), p = profile();
   const ms = monthStats(), vol = weeklyVolume(8), recs = records();
   const avg = vol.reduce((a, b) => a + b, 0) / vol.length;
   const vmax = Math.max(1, ...vol);
-  const g = s.goal;
   const monthName = cap(new Date().toLocaleDateString('cs-CZ', { month: 'long' }));
-  let goalHtml = '';
-  if (g) {
-    const end = parseKey(g.date).getTime(), now = Date.now();
-    const daysLeft = Math.max(0, Math.ceil((end - now) / 86400000));
-    const totalW = Math.max(1, Math.round((end - g.created) / 6.048e8)), doneW = Math.min(totalW, Math.max(0, Math.floor((now - g.created) / 6.048e8)));
-    const pct = Math.min(1, Math.max(0, (now - g.created) / (end - g.created)));
-    goalHtml = `
-    <button class="card tap" data-act="goal" type="button" style="gap:10px;border-color:var(--accent);background:linear-gradient(135deg, rgba(200,241,53,.12), var(--surface) 70%)">
-      <div class="row between"><span class="lbl accent">Hlavní cíl</span><span class="pill soft">${icon('calendar', 's14')}${daysLeft ? `za ${daysLeft} dní` : 'Dnes!'}</span></div>
-      <span class="t-m" style="font-size:20px">${esc(g.name)}</span>
-      ${g.target ? `<span class="b-s muted">Cílový čas ${esc(g.target)}</span>` : ''}
-      ${progress(pct, 'accent', 'h8')}
-      <div class="row between"><span class="b-s" style="font-weight:700">${Math.round(pct * 100)} % přípravy</span><span class="b-s muted">Týden ${doneW} z ${totalW}</span></div>
-    </button>`;
-  } else {
-    goalHtml = `<button class="card tap cta-card" data-act="goal" type="button"><div class="row gap-12"><span class="chip-ico bg-accent">${icon('flag', 's20')}</span>
-      <div class="col gap-2 grow"><span class="lbl accent">Hlavní cíl</span><span class="t-s">Nastav si závod nebo cíl</span></div>${icon('chevron', 's20 muted')}</div></button>`;
-  }
-
   return `
   <header class="page-head">
     <div class="col gap-2"><span class="b-s muted">${p.since ? `Členem od ${fmtMonthYear(p.since)}` : 'Tvůj profil'}</span><span class="t-l">Profil</span></div>
@@ -44,7 +26,7 @@ export function render() {
       <div class="col gap-4 grow">
         <span class="t-m" style="font-size:20px">${esc(p.name)}</span>
         <span class="b-s muted">${esc([p.sport, p.city].filter(Boolean).join(' · '))}</span>
-        <div class="row gap-6" style="padding-top:4px">
+        <div class="row gap-6" style="flex-wrap:wrap;padding-top:4px">
           <span class="pill soft" style="font-size:11px">${icon('bolt', 's14')}Úroveň ${level()}</span>
           <span class="pill" style="font-size:11px;background:var(--orange-soft);color:var(--orange)">${icon('trophy', 's14')}${s.workouts.length} tréninků</span>
         </div>
@@ -57,7 +39,7 @@ export function render() {
     </div>
   </div>
 
-  ${goalHtml}
+  ${goalCard()}
 
   <div class="card" style="gap:16px">
     <div class="row between">
@@ -120,9 +102,10 @@ export function openProfileEditor({ onboarding = false } = {}) {
         const v = id => sh.el.querySelector(id).value.trim();
         const name = v('#p-name');
         const age = num(v('#p-age')), height = num(v('#p-height')), weight = num(v('#p-weight'));
+        const oldWeight = getState().profile?.weight;
         if (!name) return toast('Vyplň jméno.');
         if (!(age >= 10 && age <= 100 && height >= 120 && height <= 230 && weight >= 30 && weight <= 250)) return toast('Zkontroluj věk, výšku a váhu.');
-        update(s => { s.profile = { ...(s.profile || {}), name, sex: st.sex, age, height, weight, sport: st.sport, city: v('#p-city'), photo: st.photo, since: s.profile?.since || Date.now() }; });
+        update(s => { s.profile = { ...(s.profile || {}), name, sex: st.sex, age, height, weight, sport: st.sport, city: v('#p-city'), photo: st.photo, since: s.profile?.since || Date.now() }; if (weight !== oldWeight) setWeight(s, dateKey(), weight); stampTargets(); });
         sh.close();
         if (onboarding) toast(`Vítej, ${name.split(' ')[0]}!`);
       },
@@ -134,55 +117,6 @@ export function openProfileEditor({ onboarding = false } = {}) {
     Object.assign(p, { name: v('#p-name'), age: v('#p-age'), height: v('#p-height'), weight: v('#p-weight'), city: v('#p-city') });
   }
 }
-
-function openGoalEditor() {
-  const g = getState().goal || { name: '', date: '', target: '' };
-  openSheet({
-    title: 'Hlavní cíl',
-    render: () => `
-      <label class="field"><span>Název</span><input class="input" id="g-name" maxlength="60" value="${esc(g.name)}" placeholder="Např. Pražský maraton"></label>
-      <div class="fields">
-        <label class="field"><span>Datum</span><input class="input num" id="g-date" type="date" min="${dateKey()}" value="${esc(g.date)}"></label>
-        <label class="field"><span>Cílový čas</span><input class="input num" id="g-target" maxlength="12" value="${esc(g.target)}" placeholder="3:15:00"></label>
-      </div>
-      <button class="btn primary full" data-act="save" type="button">Uložit cíl</button>
-      ${getState().goal ? '<button class="btn danger full" data-act="del" type="button">Odebrat cíl</button>' : ''}`,
-    actions: {
-      save(_, sh) {
-        const name = sh.el.querySelector('#g-name').value.trim(), date = sh.el.querySelector('#g-date').value;
-        if (!name || !date) return toast('Vyplň název a datum.');
-        if (date <= dateKey()) return toast('Datum musí být v budoucnu.');
-        update(s => { s.goal = { name, date, target: sh.el.querySelector('#g-target').value.trim(), created: s.goal?.created || Date.now() }; });
-        sh.close();
-      },
-      del(_, sh) { update(s => { s.goal = null; }); sh.close(); },
-    },
-  });
-}
-
-function openTargets() {
-  const s = getState().settings;
-  openSheet({
-    title: 'Denní cíle',
-    render: () => `
-      <label class="field"><span>Kroky</span><input class="input num" id="t-steps" type="number" inputmode="numeric" value="${s.stepGoal}"></label>
-      <label class="field"><span>Kalorie (prázdné = automaticky ${fmtInt(Math.round(kcalGoalAuto() / 50) * 50)} kcal)</span><input class="input num" id="t-kcal" type="number" inputmode="numeric" value="${s.kcalGoal || ''}"></label>
-      <label class="field"><span>Voda (ml)</span><input class="input num" id="t-water" type="number" inputmode="numeric" step="250" value="${s.waterGoal}"></label>
-      <button class="btn primary full" data-act="save" type="button">Uložit</button>`,
-    actions: {
-      save(_, sh) {
-        const v = id => num(sh.el.querySelector(id).value, 0);
-        update(st => {
-          if (v('#t-steps') >= 500) st.settings.stepGoal = Math.round(v('#t-steps'));
-          st.settings.kcalGoal = v('#t-kcal') >= 800 ? Math.round(v('#t-kcal')) : null;
-          if (v('#t-water') >= 500) st.settings.waterGoal = Math.round(v('#t-water'));
-        });
-        sh.close();
-      },
-    },
-  });
-}
-function kcalGoalAuto() { const s = getState().settings, k = s.kcalGoal; s.kcalGoal = null; const v = kcalGoal(); s.kcalGoal = k; return v; }
 
 function exportData() {
   const blob = new Blob([JSON.stringify(getState(), null, 2)], { type: 'application/json' });
@@ -206,6 +140,8 @@ function importData() {
   inp.click();
 }
 
+const targetsText = () => { const t = currentTargets(); return `${fmtInt(t.kcal)} kcal · B ${t.protein} · S ${t.carbs} · T ${t.fat} g`; };
+
 function openSettings() {
   openSheet({
     title: 'Nastavení',
@@ -217,11 +153,11 @@ function openSettings() {
       return `<div class="card" style="gap:0;padding:4px 14px">
         ${row('edit', 'user', 'accent', 'Profil', 'Jméno, váha, výška, sport')}
         ${row('goal', 'flag', 'accent', 'Hlavní cíl', s.goal ? esc(s.goal.name) : 'Nenastaven')}
-        ${row('targets', 'bolt', 'orange', 'Denní cíle', `${fmtInt(s.settings.stepGoal)} kroků · ${fmtInt(kcalGoal())} kcal · ${fmtDec(s.settings.waterGoal / 1000, 1)} l`)}
+        ${row('targets', 'bolt', 'orange', 'Denní cíle', targetsText())}
         <label class="setting-row" style="cursor:pointer"><span class="chip-ico bg-blue">${icon('steps', 's18')}</span>
           <span class="col gap-2 grow"><span class="t-s">Počítat kroky</span><span class="b-s muted">Když je aplikace otevřená</span></span>
           <input type="checkbox" class="switch" data-act="steps" ${s.settings.stepCounting ? 'checked' : ''}></label>
-        ${row('watch', 'watch', 'teal', 'Apple Watch a Zdraví', s.health?.lastImport ? `Naposledy načteno ${new Date(s.health.lastImport).toLocaleDateString('cs-CZ')}` : 'Načíst kroky, spánek a tréninky')}
+        ${row('watch', 'watch', 'teal', 'Hodinky', s.health?.lastImport ? `Naposledy načteno ${new Date(s.health.lastImport).toLocaleDateString('cs-CZ')}` : 'Apple Watch a Garmin')}
         ${row('hr', 'heart', 'red', 'Tepový pás', hr.connected ? `Připojeno: ${esc(hr.name)}` : 'Připojit přes Bluetooth', `<span class="b-s ${hr.connected ? 'accent' : 'muted'}">${hr.connected ? 'Odpojit' : 'Připojit'}</span>`)}
       </div>
       <div class="card" style="gap:0;padding:4px 14px">
@@ -233,12 +169,12 @@ function openSettings() {
       <div class="card b-s muted" style="gap:6px"><span class="t-s" style="color:var(--text)">Instalace do telefonu</span>
         <span>iPhone: Safari → Sdílet → Přidat na plochu.<br>Android: Chrome → ⋮ → Instalovat aplikaci.</span>
         <span>Kroky a GPS se měří, jen když je aplikace otevřená. Senzory vyžadují zabezpečené připojení (HTTPS).</span></div>
-      <p class="b-s muted" style="text-align:center;margin:0">ATLET 1.2 · data pouze v tomto zařízení</p>`;
+      <p class="b-s muted" style="text-align:center;margin:0">ATLET 1.3 · data pouze v tomto zařízení</p>`;
     },
     actions: {
       edit(_, sh) { sh.close(); openProfileEditor(); },
       watch(_, sh) { sh.close(); openHealthSheet(); },
-      goal(_, sh) { sh.close(); openGoalEditor(); },
+      goal(_, sh) { sh.close(); openGoal(); },
       targets(_, sh) { sh.close(); openTargets(); },
       async steps(el) { if (el.checked) { if (!(await enableStepCounting())) el.checked = false; } else disableStepCounting(); },
       async hr(_, sh) { if (hr.connected) hr.disconnect(); else await connectHr(); sh.rerender(); },
@@ -257,6 +193,6 @@ function openSettings() {
 export const actions = {
   settings: () => openSettings(),
   edit: () => openProfileEditor(),
-  goal: () => openGoalEditor(),
+  goal: () => openGoal(),
 };
 
