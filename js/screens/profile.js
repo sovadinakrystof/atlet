@@ -69,7 +69,7 @@ export function openProfileEditor({ onboarding = false } = {}) {
     eyebrow: onboarding ? 'Pár údajů pro přesné výpočty' : '',
     full: onboarding, closable: !onboarding,
     render: () => `
-      ${onboarding ? `<div class="row gap-12"><span class="chip-ico" style="background:var(--accent);color:var(--on-accent);width:52px;height:52px;border-radius:16px">${icon('bolt', 's28')}</span>
+      ${onboarding ? `<div class="row gap-12"><span class="chip-ico" style="background:var(--accent);color:var(--on-accent);width:52px;height:52px;border-radius:16px">${icon('logo', 'logo s34')}</span>
         <span class="b-m muted">Trénink, pohyb, výživa a regenerace na jednom místě. Data zůstávají jen v tomto zařízení.</span></div>` : ''}
       <div class="row gap-16">
         <label class="photo-pick" aria-label="Vybrat profilovou fotku">${avatar({ name: p.name || '?', photo: st.photo }, 'xl')}<span class="cam">${icon('camera', 's16')}</span><input type="file" id="p-photo" accept="image/*" hidden></label>
@@ -169,7 +169,8 @@ function openSettings() {
       <div class="card b-s muted" style="gap:6px"><span class="t-s" style="color:var(--text)">Instalace do telefonu</span>
         <span>iPhone: Safari → Sdílet → Přidat na plochu.<br>Android: Chrome → ⋮ → Instalovat aplikaci.</span>
         <span>Kroky a GPS se měří, jen když je aplikace otevřená. Senzory vyžadují zabezpečené připojení (HTTPS).</span></div>
-      <p class="b-s muted" style="text-align:center;margin:0">ATLET 1.4 · data pouze v tomto zařízení</p>`;
+      <div class="brand">${icon('logo', 'logo s28')}<b>ATLET</b></div>
+      <p class="b-s muted" style="text-align:center;margin:0">ATLET 1.5 · data pouze v tomto zařízení</p>`;
     },
     actions: {
       edit(_, sh) { sh.close(); openProfileEditor(); },

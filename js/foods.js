@@ -1,12 +1,13 @@
 // Databáze potravin: základní suroviny, produkty z obchodů v Česku a okolí (celé v telefonu), hledání
 // v evropských produktech a 3,3 milionu čárových kódů (stahuje se jen malý blok, který je zrovna potřeba).
 import { BASIC } from './basic.js';
+import { EXTRA } from './basic-extra.js';
 import { norm } from './norm.js';
 
 // datum exportu; po obnovení databáze změnit (kódy a hledání se obnovují zvlášť)
-const V_CODES = '2026-12-23', V_SEARCH = '2026-12-29';
+const V_CODES = '2026-12-23', V_SEARCH = '2026-12-29b';
 const DB_CACHE = 'atlet-db-' + V_SEARCH;
-export const DB_INFO = { codes: 3328529, date: V_SEARCH };
+export const DB_INFO = { codes: 3328529, date: '2026-12-29' };
 
 /** Obchodní řetězce – písmeno je i ve sloupci databáze (viz tools/foods-chains.mjs). */
 export const CHAINS = { l: 'Lidl', k: 'Kaufland', a: 'Albert', b: 'Billa', p: 'Penny', t: 'Tesco', g: 'Globus', d: 'dm', r: 'Rossmann' };
@@ -17,7 +18,11 @@ const STATES = {
 };
 export const stateOf = code => STATES[code] || null;
 
+const val = v => (v === '' || v == null || !isFinite(v) ? null : +v);
+const basicPhoto = name => { const k = EXTRA[name]?.[0]; return k ? `img/food/${k}.jpg` : ''; };
+
 export const FOODS = BASIC.map(([name, label, grams, kcal, protein, carbs, fat, alias = '', state = '', group = '']) => ({
+  image: basicPhoto(name), photo: EXTRA[name]?.[0] || '', more: detail(...(EXTRA[name] || []).slice(1)),
   state, group, name, title: name, brand: '', servingLabel: label, servingG: grams, src: 'basic',
   per100: { kcal, protein, carbs, fat }, hay: ' ' + norm(name + ' ' + alias),
 }));
@@ -53,16 +58,27 @@ const codesIdx = once(async () => {
 });
 const searchIdx = once(async () => JSON.parse(await unzip(await grab('search.idx.gz'))));
 
+/** Podrobné živiny na 100 g; null = zdroj je neuvádí. */
+function detail(sat, sugars, fiber, salt) { return { sat: val(sat), sugars: val(sugars), fiber: val(fiber), salt: val(salt) }; }
+
+/** Adresa fotky obalu na serveru Open Food Facts. */
+function offImage(code, ver) {
+  if (!/^[a-z]{2}\.\d+$/.test(ver || '')) return '';
+  const c = String(+code).padStart(13, '0');
+  return `https://images.openfoodfacts.org/images/products/${c.slice(0, 3)}/${c.slice(3, 6)}/${c.slice(6, 9)}/${c.slice(9)}/front_${ver}.200.jpg`;
+}
+
 /* ---------- produkty ---------- */
 const pad = n => String(n).padStart(n < 1e8 ? 8 : 13, '0');
 const pos = v => { const x = parseFloat(v); return x > 0 && x < 5000 ? x : null; };
-// sloupce: kód, název, značka, balení g, porce g, kcal, bílkoviny, sacharidy, tuky, Nutri-Score, stav, řetězec s vlastní značkou, řetězce kde se prodává
+// sloupce: kód, název, značka, balení g, porce g, kcal, bílkoviny, sacharidy, tuky, Nutri-Score, stav, řetězec s vlastní značkou, řetězce kde se prodává,
+// fotka obalu (jazyk.verze), nasycené tuky, cukry, vláknina, sůl
 function product(a) {
   const title = a[1], brand = a[2] && !norm(title).includes(norm(a[2])) ? a[2] : '';
   return {
     code: pad(+a[0]), title, brand, name: [title, brand].filter(Boolean).join(' – '), src: 'off',
     per100: { kcal: +a[5], protein: +a[6], carbs: +a[7], fat: +a[8] },
-    servingG: pos(a[4]), packageG: pos(a[3]), quantity: '', image: '', nutri: a[9] || '', state: a[10] || '', chain: a[11] || '', chains: (a[11] || '') + (a[12] || ''),
+    servingG: pos(a[4]), packageG: pos(a[3]), quantity: '', image: offImage(a[0], a[13]), more: detail(a[14], a[15], a[16], a[17]), nutri: a[9] || '', state: a[10] || '', chain: a[11] || '', chains: (a[11] || '') + (a[12] || ''),
   };
 }
 
@@ -161,10 +177,30 @@ async function off(code, fields) {
   return data.status === 1 && data.product ? data.product : null;
 }
 
-/** Fotka obalu k produktu z databáze (jen když je telefon online). */
-export async function productImage(code) {
-  try { return safeImage((await off(code, 'image_front_small_url'))?.image_front_small_url); } catch { return ''; }
+const offDetail = n => detail(n['saturated-fat_100g'], n.sugars_100g, n.fiber_100g, n.salt_100g);
+
+/** Doplní k produktu fotku obalu a podrobné živiny, které v databázi chybí (jen když je telefon online). */
+export async function productMore(p) {
+  try {
+    const x = await off(p.code, 'image_front_small_url,nutriments'); if (!x) return false;
+    p.image ||= safeImage(x.image_front_small_url);
+    const d = offDetail(x.nutriments || {});
+    for (const k in d) p.more[k] ??= d[k];
+    return true;
+  } catch { return false; }
 }
+
+/** Najde potravinu k zapsané položce: podle kódu, jinak podle názvu. */
+export async function foodOf(item) {
+  const b = FOODS.find(f => f.name === item.name); if (b) return b;
+  if (item.code) return findCode(item.code).catch(() => null);
+  await loadLocal().catch(() => {});
+  const n = norm(item.name).split(' ')[0], r = local?.find(x => x.hay.includes(' ' + n) && product(x.a).name === item.name);
+  return r ? product(r.a) : null;
+}
+
+/** Autor a licence fotky základní potraviny. */
+export const photoCredit = async key => (await import('./photo-credits.js')).CREDITS[key] || null;
 
 async function lookupOnline(code) {
   const p = await off(code, 'product_name,product_name_cs,brands,nutriments,serving_size,serving_quantity,product_quantity,quantity,image_front_small_url,nutriscore_grade');
@@ -179,6 +215,6 @@ async function lookupOnline(code) {
     code, title, brand, name: [title, brand].filter(Boolean).join(' – '), src: 'off',
     per100: { kcal: kcal100, protein: n.proteins_100g || 0, carbs: n.carbohydrates_100g || 0, fat: n.fat_100g || 0 },
     servingG: pos(p.serving_quantity), packageG: pos(p.product_quantity), quantity: (p.quantity || '').replace(/\s*[e℮]$/, ''),
-    image: safeImage(p.image_front_small_url), nutri: /^[a-e]$/.test(p.nutriscore_grade || '') ? p.nutriscore_grade : '',
+    image: safeImage(p.image_front_small_url), more: offDetail(n), nutri: /^[a-e]$/.test(p.nutriscore_grade || '') ? p.nutriscore_grade : '',
   };
 }

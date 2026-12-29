@@ -58,3 +58,11 @@ export function defaultAmount(p, units, saved = {}) {
   if (isEgg(p)) return { k: 'ks', n: 1 };
   return { k: 'g', n: p.servingG || 100 };
 }
+
+/** Zapsané množství zpět na čísla: „2 ks · 360 g“ → { k: 'ks', n: 2, g: 360 }, „150 g“ → { k: 'g', n: 150, g: 150 }. */
+export function parseAmount(text) {
+  const t = String(text || '').replace(/(\d)[\s\u00a0\u202f](?=\d)/g, '$1'), x = parsePortion(t);
+  if (x?.k === 'g') return { ...x, g: x.n };
+  const g = /· ([\d,]+) g$/.exec(t);
+  return g ? { k: x?.k || '', n: x?.n || 1, g: parseFloat(g[1].replace(',', '.')) } : x && { ...x, g: 0 };
+}

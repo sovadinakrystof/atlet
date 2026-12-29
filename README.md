@@ -1,6 +1,6 @@
 # ATLET – aplikace pro sportovce
 
-Mobilní webová aplikace (PWA) podle návrhu ATLET z Figmy. Sleduje trénink s GPS trasou, kroky, stravu, pitný režim a regeneraci. Data se ukládají jen v telefonu (localStorage). Osobní data se nikam neposílají. K naskenovanému produktu se z Open Food Facts stahuje jen fotka obalu, a to podle čárového kódu.
+Mobilní webová aplikace (PWA) podle návrhu ATLET z Figmy. Sleduje trénink s GPS trasou, kroky, stravu, pitný režim a regeneraci. Data se ukládají jen v telefonu (localStorage). Osobní data se nikam neposílají. Fotky obalů se při hledání, skenování a v seznamu jídel stahují z Open Food Facts podle čárového kódu produktu. Fotky základních potravin jsou přímo v aplikaci.
 
 ## Co umí
 
@@ -8,7 +8,7 @@ Mobilní webová aplikace (PWA) podle návrhu ATLET z Figmy. Sleduje trénink s 
 |---|---|
 | **Přehled** | Připravenost k tréninku, kroky, spálené kalorie, doporučený trénink na dnešek, souhrn výživy |
 | **Trénink** | Běh / chůze / kolo s GPS trasou na mapě, posilování; živé měření času, vzdálenosti, tempa, kalorií, převýšení a tepové zóny; úseky, pauza, zámek obrazovky; historie s detailem trasy |
-| **Strava** | Kalorie a makroživiny s vlastními cíli, 4 jídla denně, kalendář předchozích dnů s příjmem, výdejem a aktivitou, databáze (590 základních potravin syrových i upravených, 44 tisíc produktů z obchodů v Česku a okolí offline s výběrem podle řetězce, 366 tisíc dalších evropských produktů, 3,3 milionu čárových kódů), zadávání na gramy i kusy, vlastní potraviny, skenování kódů kamerou nebo z fotky, pitný režim |
+| **Strava** | Kalorie a makroživiny s vlastními cíli, 4 jídla denně, kalendář předchozích dnů s příjmem, výdejem a aktivitou, databáze (590 základních potravin syrových i upravených, 44 tisíc produktů z obchodů v Česku a okolí offline s výběrem podle řetězce, 366 tisíc dalších evropských produktů, 3,3 milionu čárových kódů), fotky potravin, detail s nutričními hodnotami i u zapsaných jídel, zadávání na gramy i kusy, vlastní potraviny, skenování kódů kamerou nebo z fotky, pitný režim |
 | **Regenerace** | Ranní check-in (spánek, váha, únava, energie, tep v klidu, HRV) → skóre připravenosti, graf spánku, vývoj váhy, tréninková zátěž, doporučení |
 | **Profil** | Profilová fotka, hlavní cíl (závod, váha, síla nebo vlastní), objem tréninku za 8 týdnů, osobní rekordy, nastavení, export a import dat |
 | **Hodinky** | Apple Watch: import z aplikace Zdraví (export.zip) – kroky, spálené kalorie, váha, spánek, klidový tep, HRV a tréninky s GPS trasou. Garmin: soubory FIT, TCX, GPX nebo ZIP z Garmin Connect |
@@ -45,6 +45,7 @@ Pak adresu otevři v telefonu a nainstaluj:
 ```
 index.html            kostra aplikace + ikony
 css/app.css           vzhled (barvy a písma z Figmy)
+icons/                logo a ikony na plochu (zdroj icon.svg)
 js/app.js             navigace a spuštění
 js/store.js           ukládání dat
 js/calc.js            výpočty (kalorie, připravenost, zátěž, rekordy)
@@ -57,6 +58,9 @@ js/health.js          import z Apple Zdraví
 js/foods.js           hledání potravin a čárových kódů
 js/units.js           množství v kusech, porcích a gramech
 js/basic.js           základní potraviny
+js/basic-extra.js     fotky a další živiny základních potravin
+js/photo-credits.js   autoři a licence fotek (Wikimedia Commons)
+img/food/             fotky základních potravin
 db/                   databáze produktů (zdroj, licence a obnovení viz db/README.md)
 tools/                skripty, které databázi sestavují
 sw.js                 offline režim

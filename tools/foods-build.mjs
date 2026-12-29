@@ -14,11 +14,11 @@ const isCz = a => /cz|sk/.test(a[10]) || /^85[89]/.test(a[0]) && a[0].length ===
 const isChain = a => /[lkbp]/.test(a[14]) && /de|at|pl|hu/.test(a[10]) && +a[11] >= 1;
 const isLocal = a => isCz(a) || isChain(a);
 const row = a => a.slice(1, 10).join('\t');
-const rowX = a => [...a.slice(1, 10), stateOfProduct(a[1], a[16], +a[5], +a[6], +a[7], +a[8]), a[14], [...a[15]].filter(c => c !== a[14]).join('')].join('\t').replace(/\t+$/, '');
+const rowX = a => [...a.slice(1, 10), stateOfProduct(a[1], a[16], +a[5], +a[6], +a[7], +a[8]), a[14], [...a[15]].filter(c => c !== a[14]).join(''), ...a.slice(17, 22)].join('\t').replace(/\t+$/, '');
 
 const rows = [];
 for await (const l of readline.createInterface({ input: fs.createReadStream(src) })) {
-  const a = l.split('\t'); if (a.length < 17) continue;
+  const a = l.split('\t'); if (a.length < 22) continue;
   const local = isLocal(a);
   if (part === 'local' && !local) continue;
   if (part === 'search' && (local || !a[10] || !(/at|pl|hu/.test(a[10]) || +a[11] >= (/de/.test(a[10]) ? 1 : 3)))) continue;

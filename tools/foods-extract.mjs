@@ -6,6 +6,7 @@ const [,,src,dst]=process.argv;
 const ean=c=>{c=c.replace(/\D/g,'').replace(/^0+/,'');if(c.length<6||c.length>14)return null;
   if(c.length===14)return null; const code=c.length<=8?c.padStart(8,'0'):c.padStart(13,'0');
   let s=0;const d=[...code].reverse();for(let i=1;i<d.length;i++)s+=+d[i]*(i%2?3:1);return (10-s%10)%10===+d[0]?code:null;};
+const part=(a,k,max,d=1)=>{const v=num(a[H[k]]);return v!=null&&v>=0&&v<=max+0.2?+v.toFixed(d):''}; // podrobná živina, nesmysly ven
 const st={total:0,badcode:0,noname:0,nokcal:0,nomacro:0,range:0,incons:0,kjfix:0,ok:0};
 const cc={};
 const out=fs.createWriteStream(dst);
@@ -37,7 +38,8 @@ function line(l){
   const cs=[...new Set(ct.map(x=>COUNTRY[x]).filter(Boolean))].join(',');
   const ns=(a[H.nutriscore_grade]||'');
   st.ok++;
-  out.write([code,name,clean((a[H.brands]||'').split(',')[0]).slice(0,40),q('product_quantity'),q('serving_quantity'),+k.toFixed(0),+p.toFixed(1),+c.toFixed(1),+f.toFixed(1),/^[a-e]$/.test(ns)?ns:'',cs,num(a[H.unique_scans_n])||0,+(num(a[H.completeness])||0).toFixed(2),(a[H.main_category_en]||'').slice(0,40),...(({own,sold})=>[own,sold])(chainsOf(a[H.brands],a[H.stores],cs.split(','),code)),clean(a[H.categories_en]).slice(0,300)].join('\t')+'\n');
+  out.write([code,name,clean((a[H.brands]||'').split(',')[0]).slice(0,40),q('product_quantity'),q('serving_quantity'),+k.toFixed(0),+p.toFixed(1),+c.toFixed(1),+f.toFixed(1),/^[a-e]$/.test(ns)?ns:'',cs,num(a[H.unique_scans_n])||0,+(num(a[H.completeness])||0).toFixed(2),(a[H.main_category_en]||'').slice(0,40),...(({own,sold})=>[own,sold])(chainsOf(a[H.brands],a[H.stores],cs.split(','),code)),clean(a[H.categories_en]).slice(0,300),
+    (/\/(front_[a-z]{2}\.\d+)\.\d+\.jpg$/.exec(a[H.image_url]||'')?.[1]||'').slice(6),part(a,'saturated-fat_100g',f),part(a,'sugars_100g',c),part(a,'fiber_100g',100),part(a,'salt_100g',100,2)].join('\t')+'\n');
 }
 const s=fs.createReadStream(src,{highWaterMark:1<<20}).pipe(zlib.createGunzip({chunkSize:1<<20}));
 for await(const ch of s){

@@ -61,6 +61,9 @@ button { cursor: pointer; }
 .c-violet { color: var(--violet); } .c-teal { color: var(--teal); } .c-accent { color: var(--accent); }
 
 .ico { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.ico.logo { fill: currentColor; stroke-width: 12; }
+.brand { display: inline-flex; align-items: center; justify-content: center; gap: 8px; color: var(--accent); }
+.brand b { color: var(--text); font: 700 22px/1 var(--font-display); letter-spacing: .08em; }
 .ico.s14 { width: 14px; height: 14px; } .ico.s16 { width: 16px; height: 16px; } .ico.s18 { width: 18px; height: 18px; }
 .ico.s20 { width: 20px; height: 20px; } .ico.s22 { width: 22px; height: 22px; } .ico.s28 { width: 28px; height: 28px; } .ico.s34 { width: 34px; height: 34px; }
 
@@ -465,9 +468,7 @@ label.btn { display: inline-flex; align-items: center; justify-content: center; 
 
 /* ---------- Vybraná potravina ---------- */
 .link.back { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; font-size: 13px; }
-.product .thumb.none { background: var(--surface-2); color: var(--muted); }
 .sheet:has(.food-foot) { gap: 14px; scroll-padding-bottom: 240px; }
-.sheet:has(.food-foot) .product .thumb { width: 54px; height: 54px; }
 .amount-card { gap: 12px; padding: 14px; }
 .stepper { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .stepper .icon-btn { width: 52px; height: 52px; flex: none; }
@@ -497,3 +498,20 @@ label.btn { display: inline-flex; align-items: center; justify-content: center; 
   .food-sum .progress { height: 4px; }
   #food-result > .b-s { display: none; }
 }
+
+/* ---------- Fotky a nutriční hodnoty ---------- */
+.fthumb { position: relative; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; overflow: hidden; flex: none; background: var(--surface-2); color: var(--muted); }
+.fthumb.big { width: 88px; height: 88px; border-radius: 18px; }
+.fthumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.fthumb img.pack { object-fit: contain; background: #fff; }
+.food-open { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; border: 0; background: none; padding: 0; text-align: left; }
+.nutrition { width: 100%; border-collapse: collapse; font-size: 13px; }
+.nutrition th { font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 0; text-align: right; }
+.nutrition th:first-child { text-align: left; color: var(--text); font-size: 13px; font-weight: 700; }
+.nutrition td { padding: 7px 0; border-top: 1px solid var(--border); text-align: right; font-weight: 600; white-space: nowrap; }
+.nutrition td:first-child { text-align: left; font-weight: 500; white-space: normal; }
+.nutrition th:not(:first-child), .nutrition td:not(:first-child) { width: 27%; }
+.nutrition .sub td { color: var(--muted); font-weight: 500; }
+.nutrition .sub td:first-child { padding-left: 14px; }
+.nutrition .cont td { border-top: 0; padding-top: 0; color: var(--muted); font-weight: 500; }
+p .link { font-size: inherit; padding: 0; }
