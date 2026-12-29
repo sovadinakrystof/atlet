@@ -1,8 +1,9 @@
 // 03 — Strava: kalorie, makra, jídla, pitný režim, přidávání potravin a čtečka čárových kódů.
 import { getState, update, day, dateKey, parseKey, addDays, peekDay, uid } from '../store.js';
 import { MEALS, dayTotals, targetsFor, stampTargets, fmtInt, fmtDec, fmtDateLong, fmtDateShort, fmtMonthYear, fmtDurShort, weekStart, dayShort, cap } from '../calc.js';
-import { esc, icon, ring, openSheet, toast, num } from '../ui.js';
+import { esc, icon, ring, progress, openSheet, toast, num } from '../ui.js';
 import { searchFoods, searchWorld, lookupBarcode, productImage, loadLocal, variantsOf, stateOf, CHAINS, DB_INFO } from '../foods.js';
+import { unitsFor, defaultAmount, unitWord, unitTab, unitKey } from '../units.js';
 import { startLiveScan, scanImageFile } from '../scanner.js';
 import { nav } from '../services.js';
 import { openTargets } from './targets.js';
@@ -167,72 +168,104 @@ function openMeal(meal) {
 
 /** Panel přidání potraviny: hledání, vlastní položka, čárový kód (kamera / fotka / ručně). */
 export function openAdd(meal = defaultMeal(), tab = 'search') {
-  const st = { meal, tab, q: '', picked: null, factor: 1, grams: 100, stop: null, scanning: false, loading: null, hits: [], world: null, db: 'load', chain: '' };
+  const st = { meal, tab, q: '', picked: null, units: [], unit: 'g', count: 100, stop: null, scanning: false, loading: null, hits: [], world: null, db: 'load', chain: '' };
   let worldTimer = 0, worldRun = 0;
   const stopCam = () => { st.scanning = false; if (st.stop) { st.stop(); st.stop = null; } };
 
-  const valsHtml = v => `<span class="d-m num">${fmtInt(v.kcal)} <span class="b-s muted">kcal</span></span>
-    <span class="b-s muted">B ${fmtInt(v.protein)} · S ${fmtInt(v.carbs)} · T ${fmtInt(v.fat)} g</span>`;
+  // ---------- množství: gramy, kusy, plátky, porce… ----------
+  const unit = () => st.units.find(u => u.k === st.unit);
+  const factor = () => { const u = unit(); return st.picked.per100 ? st.count * (u.g || 0) / 100 : st.count / u.base; };
+  const values = () => scale(st.picked, factor());
+  const amountText = () => {
+    const p = st.picked, u = unit(), n = fmtDec(st.count, st.count % 1 ? 1 : 0);
+    if (u.free) return `${st.count !== 1 ? n + '× ' : ''}${p.portion}`;
+    if (u.k === 'g') return `${n} g`;
+    return `${n} ${unitWord(u.k, st.count)}${u.g ? ` · ${fmtInt(st.count * u.g)} g` : ''}`;
+  };
+  function setPicked(p) {
+    const saved = getState().settings.pieces || {};
+    st.picked = p; st.units = unitsFor(p, saved);
+    const d = defaultAmount(p, st.units, saved); st.unit = d.k; st.count = d.n;
+  }
 
-  // syrové × upravené: vysvětlení, kdy vážit, a přepnutí na druhý stav stejné potraviny
-  const stateHtml = p => {
-    const s = stateOf(p.state); if (!s) return '';
-    const vs = variantsOf(p);
-    const tip = p.state === 'd' ? 'Hodnoty platí pro suchý stav. Važ před uvařením.' : s.raw ? 'Hodnoty platí za syrova. Važ před tepelnou úpravou.' : 'Hodnoty platí po úpravě. Važ hotové jídlo.';
-    return `<div class="col gap-8">
-      ${vs.length > 1 ? `<span class="lbl muted">V jakém stavu to vážíš?</span><div class="chips-row">${vs.map((v, i) => { const x = stateOf(v.state);
-        const dup = vs.filter(o => o.state === v.state).length > 1;
-        return `<button class="${v === p ? 'sel' : ''}" data-act="variant" data-i="${i}" type="button"><span class="row gap-6">${icon(x.raw ? 'leaf' : 'pan', 's14')}${esc(dup ? v.title : x.label)}</span></button>`; }).join('')}</div>` : ''}
-      <span class="b-s muted">${tip}</span></div>`;
+  /** Výsledek dole: kalorie s poměrem živin a kolik to je z denního cíle. */
+  const resultHtml = () => {
+    const v = values(), k = selKey || dateKey(), goal = targetsFor(k), left = goal.kcal - dayTotals(k).kcal - v.kcal;
+    const e = [['Bílkoviny', v.protein, goal.protein, 'blue', 4], ['Sacharidy', v.carbs, goal.carbs, 'orange', 4], ['Tuky', v.fat, goal.fat, 'violet', 9]];
+    const sum = e.reduce((a, x) => a + x[1] * x[4], 0), S = 104, T = 9, r = (S - T) / 2, c = 2 * Math.PI * r;
+    const parts = e.filter(x => sum && x[1] * x[4] / sum > 0.005), gap = parts.length > 1 ? 4 : 0; let at = 0;
+    const arcs = parts.map(x => { const len = x[1] * x[4] / sum * c, o = at; at += len;
+      return `<circle cx="${S / 2}" cy="${S / 2}" r="${r}" fill="none" stroke="var(--${x[3]})" stroke-width="${T}" stroke-dasharray="${Math.max(1, len - gap)} ${c}" stroke-dashoffset="${-o}"/>`; }).join('');
+    return `<div class="food-sum">
+      <div class="ring" style="--s:${S}px"><svg viewBox="0 0 ${S} ${S}" aria-hidden="true"><circle class="track" cx="${S / 2}" cy="${S / 2}" r="${r}" stroke-width="${T}"/>${arcs}</svg>
+        <div class="ring-c"><span class="kcal-num num" style="font-size:${v.kcal > 9999 ? 26 : 34}px">${fmtInt(v.kcal)}</span><span class="b-s muted" style="font-size:11px">kcal</span></div></div>
+      <div class="macro-rows">${e.map(([l, x, g, col]) => `<div class="macro-row">
+        <span class="b-s">${l}</span><span class="t-s num">${fmtDec(x, x % 1 ? 1 : 0)} g</span>
+        ${progress(g ? x / g : 0, col)}</div>`).join('')}</div>
+    </div>
+    <span class="b-s muted" style="text-align:center">${left >= 0 ? `Po přidání zbývá do cíle ${fmtInt(left)} kcal` : `Po přidání budeš ${fmtInt(-left)} kcal nad cílem`}</span>`;
   };
 
-  // potvrzení naskenovaného produktu (hodnoty na 100 g)
-  const productHtml = () => {
-    const p = st.picked, v = scale(p.per100, st.grams / 100);
-    const opts = [[100, '100 g']];
-    if (p.servingG && p.servingG !== 100) opts.push([p.servingG, `${esc(p.servingLabel || '1 porce')} · ${fmtInt(p.servingG)} g`]);
-    if (p.packageG && p.packageG !== p.servingG && p.packageG !== 100) opts.push([p.packageG, `Celé balení · ${fmtInt(p.packageG)} g`]);
-    return `<div class="card" style="gap:16px">
-      <div class="product">
-        <div class="thumb" id="thumb">${p.image ? `<img src="${esc(p.image)}" alt="" referrerpolicy="no-referrer">` : icon('food', 's28')}</div>
-        <div class="col gap-4 grow" style="min-width:0">
-          <span class="t-s">${esc(p.title)}</span>
-          <span class="b-s muted">${esc([p.brand, p.quantity || (p.packageG ? `${fmtInt(p.packageG)} g` : '')].filter(Boolean).join(' · ') || (p.src === 'basic' ? 'Základní potravina' : 'Neznámá značka'))}</span>
-          ${p.state || p.chain ? `<span class="row gap-6 wrap">${stateBadge(p.state)}${chainBadge(p)}</span>` : ''}
-          ${p.code ? `<span class="row gap-6 b-s muted">${p.nutri ? `<span class="nutri ${p.nutri}">${p.nutri.toUpperCase()}</span>Nutri-Score ·` : ''} EAN ${esc(p.code)}</span>` : ''}
-        </div>
+  const amountHtml = () => {
+    const u = unit(), quick = u.k === 'g' ? [50, 100, 150, 200, 300] : [0.5, 1, 2, 3, 4, 5], w = unitWord(u.k, 1);
+    return `<div class="card amount-card">
+      ${st.units.length > 1 ? `<div class="tabs-seg">${st.units.map(x => `<button class="${x.k === u.k ? 'sel' : ''}" data-act="unit" data-k="${x.k}" type="button">${unitTab(x.k)}</button>`).join('')}</div>` : ''}
+      <div class="stepper">
+        <button class="icon-btn" data-act="step" data-n="-1" type="button" aria-label="Méně">${icon('minus', 's20')}</button>
+        <label><input class="num" id="count" type="text" inputmode="decimal" maxlength="6" autocomplete="off" aria-label="Množství" value="${fmtCount(st.count)}"><span class="b-s muted"><span id="count-unit"></span><span id="amount-g"></span></span></label>
+        <button class="icon-btn" data-act="step" data-n="1" type="button" aria-label="Více">${icon('plus', 's20')}</button>
       </div>
-      ${stateHtml(p)}
-      <div class="col gap-8"><span class="lbl muted">Na 100 g</span>
-        <div class="n100">
-          ${[['kcal', p.per100.kcal], ['Bílkoviny', p.per100.protein], ['Sacharidy', p.per100.carbs], ['Tuky', p.per100.fat]].map(([l, x], i) =>
-            `<div><span class="t-s num">${i ? fmtDec(x, 1) : fmtInt(x)}${i ? ' g' : ''}</span><span class="b-s muted" style="font-size:11px">${l}</span></div>`).join('')}
-        </div></div>
-      <div class="col gap-8"><span class="lbl muted">Kolik jsi snědl?</span>
-        <div class="chips-row">${opts.map(([g, l]) => `<button class="${Math.abs(st.grams - g) < 0.01 ? 'sel' : ''}" data-act="grams" data-g="${g}" type="button">${l}</button>`).join('')}</div>
-        <label class="field"><span>Vlastní množství (g)</span><input class="input num" id="grams" type="number" inputmode="decimal" value="${+st.grams.toFixed(1)}"></label>
-      </div>
-      <div class="row between" id="picked-vals">${valsHtml(v)}</div>
-      <button class="btn primary full" data-act="confirm" type="button">${icon('check', 's18')}Přidat do: ${mealLabel(st.meal)}</button>
-      ${st.tab === 'scan' ? `<button class="btn secondary full" data-act="rescan" type="button">${icon('scan', 's18')}Naskenovat jiný produkt</button>`
-        : `<button class="btn secondary full" data-act="unpick" type="button">${icon('search', 's18')}Zpět na hledání</button>`}
-      <p class="b-s muted" style="margin:0">${p.src === 'basic' ? 'Průměrné hodnoty na 100 g (USDA a Open Food Facts).' : 'Zkontroluj, že údaje odpovídají obalu. Data: Open Food Facts, licence ODbL.'}</p>
+      <div class="quick">${quick.map(q => `<button data-act="quick" data-n="${q}" type="button">${q === 0.5 ? '½' : q}</button>`).join('')}</div>
+      ${st.picked.per100 && u.k !== 'g' ? `<label class="piece ${u.g ? '' : 'need'}" id="piece"><span class="b-s">${u.g ? `1 ${esc(w)} váží` : `Kolik váží 1 ${esc(w)}?`}</span>
+        <span class="row gap-6"><input class="input num" id="piece-g" type="text" inputmode="decimal" maxlength="6" autocomplete="off" placeholder="?" value="${u.g ? fmtCount(u.g) : ''}"><span class="b-s muted">g</span></span></label>` : ''}
     </div>`;
   };
 
+  /** Přepočítá výsledek bez překreslení polí, aby při psaní nezmizela klávesnice. */
+  function paint(sh) {
+    const $ = q => sh.el.querySelector(q), u = unit();
+    if (!$('#food-result')) return;
+    $('#food-result').innerHTML = resultHtml();
+    $('#count-unit').textContent = u.free ? '× porce' : unitWord(u.k, st.count);
+    $('#amount-g').textContent = u.k !== 'g' && u.g ? ` · ${fmtInt(st.count * u.g)} g` : u.free ? ` · ${st.picked.portion}` : '';
+    sh.el.querySelectorAll('[data-act="quick"]').forEach(b => b.classList.toggle('sel', +b.dataset.n === st.count));
+    $('[data-act="confirm"]').disabled = !(factor() > 0);
+  }
+  const setCount = (n, sh) => { st.count = n; const i = sh.el.querySelector('#count'); if (i) i.value = fmtCount(n); paint(sh); };
+
+  // syrové × upravené: vysvětlení, kdy vážit, a přepnutí na druhý stav stejné potraviny
+  const stateHtml = p => {
+    const vs = variantsOf(p);
+    if (!stateOf(p.state) || vs.length < 2) return '';
+    return `<div class="chips-row scroll" id="variants" role="group" aria-label="V jakém stavu to vážíš?">${vs.map((v, i) => { const x = stateOf(v.state);
+      const dup = vs.filter(o => o.state === v.state).length > 1;
+      return `<button class="${v === p ? 'sel' : ''}" data-act="variant" data-i="${i}" type="button"><span class="row gap-6">${icon(x.raw ? 'leaf' : 'pan', 's14')}${esc(dup ? v.title : x.label)}</span></button>`; }).join('')}</div>`;
+  };
+  const stateTip = p => { const s = stateOf(p.state);
+    return !s ? '' : p.state === 'd' ? 'Hodnoty platí pro suchý stav, važ před uvařením. ' : s.raw ? 'Hodnoty platí za syrova, važ před tepelnou úpravou. ' : 'Hodnoty platí po úpravě, važ hotové jídlo. '; };
+
+  const mealTabs = () => `<div class="tabs-seg">${MEALS.map(m => `<button class="${m.key === st.meal ? 'sel' : ''}" data-act="meal" data-k="${m.key}" type="button">${m.label}</button>`).join('')}</div>`;
+
+  // vybraná potravina: co to je, kolik jsi snědl a dole výsledek
   const pickedHtml = () => {
-    const p = st.picked;
-    if (p.per100) return productHtml();
-    const v = scale(p, st.factor);
-    return `<div class="card" style="gap:14px">
-      <div class="row between gap-10"><div class="col gap-2 grow"><span class="t-s">${esc(p.name)}</span><span class="b-s muted">${esc(p.portion)}</span></div>
-        <button class="link" data-act="unpick" type="button">Změnit</button></div>
-      <div class="row between"><span class="b-m muted">Počet porcí</span><div class="row gap-12">
-          <button class="icon-btn" data-act="fminus" type="button" aria-label="Méně">${icon('minus', 's18')}</button>
-          <span class="d-s num" style="min-width:44px;text-align:center">${fmtDec(st.factor, st.factor % 1 ? 1 : 0)}×</span>
-          <button class="icon-btn" data-act="fplus" type="button" aria-label="Více">${icon('plus', 's18')}</button></div></div>
-      <div class="row between" id="picked-vals">${valsHtml(v)}</div>
-      <button class="btn primary full" data-act="confirm" type="button">Přidat do: ${mealLabel(st.meal)}</button></div>`;
+    const p = st.picked, x = p.per100;
+    const sub = x ? [p.brand, p.quantity || (p.packageG ? `${fmtInt(p.packageG)} g` : '')].filter(Boolean).join(' · ') || (p.src === 'basic' ? 'Základní potravina' : 'Neznámá značka') : `Moje potravina · ${p.portion}`;
+    return `
+      <button class="link back" data-act="${st.tab === 'scan' ? 'rescan' : 'unpick'}" type="button">${icon('back', 's16')}${st.tab === 'scan' ? 'Naskenovat jiný produkt' : 'Zpět na hledání'}</button>
+      <div class="product">
+        <div class="thumb ${p.image ? '' : 'none'}" id="thumb">${p.image ? `<img src="${esc(p.image)}" alt="" referrerpolicy="no-referrer">` : icon('food', 's28')}</div>
+        <div class="col gap-4 grow" style="min-width:0">
+          <span class="t-m" style="font-size:18px">${esc(p.title || p.name)}</span>
+          <span class="b-s muted">${esc(sub)}</span>
+          ${p.state || p.chain || p.nutri ? `<span class="row gap-6 wrap">${stateBadge(p.state)}${chainBadge(p)}${p.nutri ? `<span class="row gap-6 b-s muted"><span class="nutri ${p.nutri}">${p.nutri.toUpperCase()}</span>Nutri-Score</span>` : ''}</span>` : ''}
+        </div>
+      </div>
+      ${x ? stateHtml(p) : ''}
+      ${amountHtml()}
+      ${x ? `<p class="b-s muted" style="margin:0"><span class="num">Na 100 g: ${fmtInt(x.kcal)} kcal · B ${fmtDec(x.protein, 1)} g · S ${fmtDec(x.carbs, 1)} g · T ${fmtDec(x.fat, 1)} g</span><br>${stateTip(p)}${p.src === 'basic' ? 'Průměrné hodnoty (USDA a Open Food Facts).' : `${p.code ? `EAN ${esc(p.code)}. ` : ''}Zkontroluj, že údaje odpovídají obalu. Data: Open Food Facts, licence ODbL.`}</p>` : ''}
+      <div class="col gap-8"><span class="lbl muted">Kam to zapsat</span>${mealTabs()}</div>
+      <div class="food-foot"><div id="food-result" class="col gap-10"></div>
+        <button class="btn primary full" data-act="confirm" type="button">${icon('check', 's18')}Přidat do: ${mealLabel(st.meal)}</button></div>`;
   };
   const listHtml = () => {
     const r = searchFoods(st.q, getState().customFoods, st.chain);
@@ -272,9 +305,8 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
 
   const sheet = openSheet({
     title: 'Přidat jídlo',
-    render: () => `
-      <div class="tabs-seg">${MEALS.map(m => `<button class="${m.key === st.meal ? 'sel' : ''}" data-act="meal" data-k="${m.key}" type="button">${m.label}</button>`).join('')}</div>
-      ${st.picked ? pickedHtml() : `
+    render: () => (st.picked ? pickedHtml() : `
+      ${mealTabs()}
       <div class="tabs-seg">${[['search', 'Hledat'], ['custom', 'Vlastní'], ['scan', 'Čárový kód']].map(([k, l]) => `<button class="${k === st.tab ? 'sel' : ''}" data-act="tab" data-k="${k}" type="button">${l}</button>`).join('')}</div>
       ${st.tab === 'search' ? `
         <label class="field"><input class="input" id="food-q" type="search" placeholder="Hledat potravinu…" value="${esc(st.q)}" autocomplete="off"></label>
@@ -283,21 +315,28 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
         <p class="b-s muted" style="margin:0">Data: Open Food Facts (ODbL) a USDA. Hodnoty jsou orientační.</p>` : ''}
       ${st.tab === 'custom' ? `
         <label class="field"><span>Název</span><input class="input" id="c-name" maxlength="60" placeholder="Např. Domácí guláš"></label>
-        <label class="field"><span>Porce</span><input class="input" id="c-portion" maxlength="40" placeholder="1 talíř"></label>
+        <label class="field"><span>Porce</span><input class="input" id="c-portion" maxlength="40" placeholder="Např. 1 ks, 100 g nebo 1 talíř"></label>
         <div class="fields"><label class="field"><span>Kalorie (kcal)</span><input class="input num" id="c-kcal" type="number" inputmode="decimal"></label>
           <label class="field"><span>Bílkoviny (g)</span><input class="input num" id="c-p" type="number" inputmode="decimal"></label></div>
         <div class="fields"><label class="field"><span>Sacharidy (g)</span><input class="input num" id="c-c" type="number" inputmode="decimal"></label>
           <label class="field"><span>Tuky (g)</span><input class="input num" id="c-f" type="number" inputmode="decimal"></label></div>
         <button class="btn primary full" data-act="custom" type="button">Přidat a uložit potravinu</button>` : ''}
-      ${st.tab === 'scan' ? scanHtml() : ''}`}`,
+      ${st.tab === 'scan' ? scanHtml() : ''}`),
     onMount: sh => {
       const q = sh.el.querySelector('#food-q');
       if (q) q.addEventListener('input', () => { st.q = q.value; queueWorld(sh); showList(sh); });
-      const g = sh.el.querySelector('#grams');
-      if (g) g.addEventListener('input', () => {
-        st.grams = num(g.value, 0);
-        sh.el.querySelector('#picked-vals').innerHTML = valsHtml(scale(st.picked.per100, st.grams / 100));
-        sh.el.querySelectorAll('[data-act="grams"]').forEach(b => b.classList.toggle('sel', Math.abs(+b.dataset.g - st.grams) < 0.01));
+      const c = sh.el.querySelector('#count'), w = sh.el.querySelector('#piece-g');
+      if (c) {
+        c.addEventListener('focus', () => c.select());
+        c.addEventListener('input', () => { st.count = Math.max(0, num(c.value, 0)); paint(sh); });
+        paint(sh);
+        const v = sh.el.querySelector('#variants .sel'); if (v) v.parentElement.scrollLeft = v.offsetLeft - 40;
+      }
+      if (w) w.addEventListener('input', () => {
+        const u = unit(), g = num(w.value, 0);
+        u.g = g > 0 && g <= 5000 ? g : null; u.own = !!u.g;
+        sh.el.querySelector('#piece').classList.toggle('need', !u.g);
+        paint(sh);
       });
       const f = sh.el.querySelector('#scan-file');
       if (f) f.addEventListener('change', async () => {
@@ -314,23 +353,38 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
     actions: {
       meal(el, sh) { if (st.scanning) { st.meal = el.dataset.k; sh.el.querySelectorAll('[data-act="meal"]').forEach(b => b.classList.toggle('sel', b === el)); return; } st.meal = el.dataset.k; sh.rerender(); },
       tab(el, sh) { stopCam(); st.tab = el.dataset.k; sh.rerender(); },
-      pick(el, sh) { const f = st.hits[+el.dataset.i]; if (!f) return; st.factor = 1; showProduct(f, sh); },
+      pick(el, sh) { const f = st.hits[+el.dataset.i]; if (f) showProduct(f, sh); },
       chain(el, sh) {
         st.chain = el.dataset.k;
         sh.el.querySelectorAll('[data-act="chain"]').forEach(b => b.classList.toggle('sel', b === el));
         showList(sh);
       },
-      variant(el, sh) { const v = variantsOf(st.picked)[+el.dataset.i]; if (v) { st.picked = v; sh.rerender(); } },
+      variant(el, sh) { const v = variantsOf(st.picked)[+el.dataset.i]; if (!v) return;
+        const k = st.unit, n = st.count, own = unit().own && unit().g; // množství zůstane, vlastní váha kusu taky
+        setPicked(v);
+        const u = st.units.find(x => x.k === k);
+        if (u) { st.unit = k; st.count = n; if (own) { u.g = own; u.own = true; } }
+        sh.rerender();
+      },
       unpick(_, sh) { st.picked = null; sh.rerender(); },
-      fminus(_, sh) { st.factor = Math.max(0.5, st.factor - 0.5); sh.rerender(); },
-      fplus(_, sh) { st.factor = Math.min(10, st.factor + 0.5); sh.rerender(); },
-      grams(el, sh) { st.grams = +el.dataset.g; sh.rerender(); },
+      unit(el, sh) {
+        const grams = st.count * (unit().g || 0); st.unit = el.dataset.k; const u = unit();
+        st.count = u.k === 'g' ? Math.round(grams) || 100 : u.k === 'baleni' || !u.g || !grams ? 1 : Math.min(99, Math.max(0.5, Math.round(grams / u.g * 2) / 2));
+        sh.rerender();
+      },
+      step(el, sh) {
+        const d = +el.dataset.n, n = st.count;
+        if (st.unit === 'g') return setCount(Math.min(5000, Math.max(5, d > 0 ? Math.floor(n / 10) * 10 + 10 : Math.ceil(n / 10) * 10 - 10)), sh);
+        setCount(d > 0 ? (n < 1 ? (n < 0.5 ? 0.5 : 1) : Math.min(99, n + 1)) : n <= 1 ? 0.5 : Math.max(1, n - 1), sh);
+      },
+      quick(el, sh) { setCount(+el.dataset.n, sh); },
       rescan(_, sh) { st.picked = null; st.tab = 'scan'; sh.rerender(); startCam(sh); },
       confirm(_, sh) {
         const p = st.picked;
-        const v = p.per100 ? scale(p.per100, st.grams / 100) : scale(p, st.factor);
-        if (!(v.kcal >= 0) || (p.per100 && !(st.grams > 0))) return toast('Zadej platné množství.');
-        addItem(st.meal, { name: p.name, ...(p.state ? { state: p.state } : {}), amount: p.per100 ? `${fmtInt(st.grams)} g` : `${st.factor !== 1 ? fmtDec(st.factor, 1) + '× ' : ''}${p.portion}`, ...v });
+        const u = unit(), v = values();
+        if (!(factor() > 0) || !(v.kcal >= 0)) return toast('Zadej platné množství.');
+        if (u.own) update(s => { (s.settings.pieces ||= {})[unitKey(p, u.k)] = u.g; }); // příště se váha kusu předvyplní
+        addItem(st.meal, { name: p.name, ...(p.state ? { state: p.state } : {}), amount: amountText(), ...v });
         sh.close();
       },
       custom(_, sh) {
@@ -365,12 +419,12 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
   }
 
   function showProduct(p, sh) {
-    st.picked = p; st.grams = p.servingG || 100; sh.rerender();
+    setPicked(p); sh.rerender(); sh.el.scrollTop = 0;
     if (p.code && !p.image) productImage(p.code).then(url => {
       if (!url) return;
       p.image = url;
       const t = st.picked === p && sh.el.querySelector('#thumb');
-      if (t) t.innerHTML = `<img src="${esc(url)}" alt="" referrerpolicy="no-referrer">`;
+      if (t) { t.classList.remove('none'); t.innerHTML = `<img src="${esc(url)}" alt="" referrerpolicy="no-referrer">`; }
     });
   }
 
@@ -405,7 +459,8 @@ export function openAdd(meal = defaultMeal(), tab = 'search') {
   return sheet;
 }
 
-function scale(f, k) { return { kcal: Math.round(f.kcal * k), protein: +(f.protein * k).toFixed(1), carbs: +(f.carbs * k).toFixed(1), fat: +(f.fat * k).toFixed(1) }; }
+const fmtCount = n => String(+n.toFixed(1)).replace('.', ',');
+function scale(x, k) { const f = x.per100 || x; return { kcal: Math.round(f.kcal * k), protein: +(f.protein * k).toFixed(1), carbs: +(f.carbs * k).toFixed(1), fat: +(f.fat * k).toFixed(1) }; }
 
 export const actions = {
   day(el) { selKey = el.dataset.key; nav.refresh(); },

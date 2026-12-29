@@ -462,3 +462,38 @@ label.btn { display: inline-flex; align-items: center; justify-content: center; 
   .kcal-num { font-size: 32px; }
 }
 @media (max-width: 360px) { .field > span [id^="s-"] { display: none; } }
+
+/* ---------- Vybraná potravina ---------- */
+.link.back { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; font-size: 13px; }
+.product .thumb.none { background: var(--surface-2); color: var(--muted); }
+.sheet:has(.food-foot) { gap: 14px; scroll-padding-bottom: 240px; }
+.sheet:has(.food-foot) .product .thumb { width: 54px; height: 54px; }
+.amount-card { gap: 12px; padding: 14px; }
+.stepper { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.stepper .icon-btn { width: 52px; height: 52px; flex: none; }
+.stepper label { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; cursor: text; }
+.stepper input { width: 100%; border: 0; outline: 0; background: none; padding: 0; text-align: center; font-family: var(--font-display); font-weight: 700; font-size: 44px; line-height: 1.05; caret-color: var(--accent); }
+.quick { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.quick button { border: 1px solid var(--border); background: var(--surface-2); border-radius: 12px; padding: 9px 0; font-size: 14px; font-weight: 600; }
+.quick button.sel { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.piece { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.piece .input { width: 84px; height: 40px; text-align: center; padding: 0 8px; }
+.piece.need .input { border-color: var(--orange); }
+.piece.need > span:first-child { color: var(--orange); font-weight: 600; }
+.food-foot { position: sticky; bottom: calc((var(--safe-b) + 20px) * -1); margin: 0 calc(var(--screen) * -1) calc((var(--safe-b) + 20px) * -1); padding: 14px var(--screen) calc(var(--safe-b) + 14px); display: flex; flex-direction: column; gap: 12px; background: var(--surface); border-top: 1px solid var(--border); z-index: 2; }
+.food-sum { display: flex; align-items: center; gap: 20px; }
+.macro-rows { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 11px; }
+.macro-row { display: grid; grid-template-columns: 1fr auto; gap: 5px 8px; align-items: baseline; }
+.macro-row .progress { grid-column: 1 / -1; }
+/* nižší telefony: menší panel s výsledkem, aby bylo vidět zadání množství */
+@media (max-height: 740px) {
+  .sheet:has(.food-foot) { scroll-padding-bottom: 180px; }
+  .food-foot { padding-top: 12px; gap: 10px; }
+  .food-foot .btn { height: 48px; }
+  .food-sum { gap: 16px; }
+  .food-sum .ring { --s: 84px !important; }
+  .food-sum .kcal-num { font-size: 26px !important; }
+  .food-sum .macro-rows { gap: 6px; }
+  .food-sum .progress { height: 4px; }
+  #food-result > .b-s { display: none; }
+}

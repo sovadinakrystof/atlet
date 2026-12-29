@@ -5,7 +5,7 @@ const listeners = new Set();
 const empty = () => ({
   version: 1,
   profile: null,          // { name, sex, age, height, weight, sport, city, since }
-  settings: { stepGoal: 10000, stepCounting: false, waterGoal: 3000, kcalGoal: null, macros: {} }, // macros: { protein, carbs, fat } v gramech, chybějící = automaticky
+  settings: { stepGoal: 10000, stepCounting: false, waterGoal: 3000, kcalGoal: null, macros: {}, pieces: {} }, // macros: { protein, carbs, fat } v gramech, chybějící = automaticky; pieces: vlastní váhy kusů
   goal: null,             // hlavní cíl, tvar podle typu viz js/goals.js
   days: {},               // 'YYYY-MM-DD' -> { steps, water, meals: {…}, targets?, activeKcal? }
   workouts: [],           // dokončené tréninky

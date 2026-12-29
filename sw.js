@@ -1,12 +1,12 @@
 // Service worker: aplikace funguje i offline (síť má přednost, záloha z mezipaměti).
-const CACHE = 'atlet-v4';
+const CACHE = 'atlet-v5';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg',
   'js/app.js', 'js/store.js', 'js/calc.js', 'js/ui.js', 'js/sensors.js', 'js/services.js', 'js/workout.js',
   'js/map.js', 'js/foods.js', 'js/basic.js', 'js/norm.js', 'js/demo.js',
   'js/screens/overview.js', 'js/screens/train.js', 'js/screens/live.js', 'js/screens/food.js',
   'js/screens/recovery.js', 'js/screens/profile.js', 'js/screens/watch.js',
-  'js/screens/targets.js', 'js/goals.js', 'js/scanner.js', 'js/health.js', 'js/garmin.js',
+  'js/screens/targets.js', 'js/goals.js', 'js/units.js', 'js/scanner.js', 'js/health.js', 'js/garmin.js',
 ];
 
 self.addEventListener('install', e => {

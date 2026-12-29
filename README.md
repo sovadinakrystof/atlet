@@ -8,7 +8,7 @@ Mobilní webová aplikace (PWA) podle návrhu ATLET z Figmy. Sleduje trénink s 
 |---|---|
 | **Přehled** | Připravenost k tréninku, kroky, spálené kalorie, doporučený trénink na dnešek, souhrn výživy |
 | **Trénink** | Běh / chůze / kolo s GPS trasou na mapě, posilování; živé měření času, vzdálenosti, tempa, kalorií, převýšení a tepové zóny; úseky, pauza, zámek obrazovky; historie s detailem trasy |
-| **Strava** | Kalorie a makroživiny s vlastními cíli, 4 jídla denně, kalendář předchozích dnů s příjmem, výdejem a aktivitou, databáze (590 základních potravin syrových i upravených, 44 tisíc produktů z obchodů v Česku a okolí offline s výběrem podle řetězce, 366 tisíc dalších evropských produktů, 3,3 milionu čárových kódů), vlastní potraviny, skenování kódů kamerou nebo z fotky, pitný režim |
+| **Strava** | Kalorie a makroživiny s vlastními cíli, 4 jídla denně, kalendář předchozích dnů s příjmem, výdejem a aktivitou, databáze (590 základních potravin syrových i upravených, 44 tisíc produktů z obchodů v Česku a okolí offline s výběrem podle řetězce, 366 tisíc dalších evropských produktů, 3,3 milionu čárových kódů), zadávání na gramy i kusy, vlastní potraviny, skenování kódů kamerou nebo z fotky, pitný režim |
 | **Regenerace** | Ranní check-in (spánek, váha, únava, energie, tep v klidu, HRV) → skóre připravenosti, graf spánku, vývoj váhy, tréninková zátěž, doporučení |
 | **Profil** | Profilová fotka, hlavní cíl (závod, váha, síla nebo vlastní), objem tréninku za 8 týdnů, osobní rekordy, nastavení, export a import dat |
 | **Hodinky** | Apple Watch: import z aplikace Zdraví (export.zip) – kroky, spálené kalorie, váha, spánek, klidový tep, HRV a tréninky s GPS trasou. Garmin: soubory FIT, TCX, GPX nebo ZIP z Garmin Connect |
@@ -55,6 +55,7 @@ js/goals.js           hlavní cíl (závod, váha, síla, vlastní)
 js/garmin.js          čtení tréninků ze souborů FIT, TCX a GPX
 js/health.js          import z Apple Zdraví
 js/foods.js           hledání potravin a čárových kódů
+js/units.js           množství v kusech, porcích a gramech
 js/basic.js           základní potraviny
 db/                   databáze produktů (zdroj, licence a obnovení viz db/README.md)
 tools/                skripty, které databázi sestavují
