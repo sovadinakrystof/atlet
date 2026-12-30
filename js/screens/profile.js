@@ -1,11 +1,12 @@
 // 05 — Profil a pokrok: profil, hlavní cíl, objem tréninku, osobní rekordy, nastavení.
 import { getState, update, dateKey, replaceState, resetState } from '../store.js';
-import { profile, initials, monthStats, weeklyVolume, records, level, currentTargets, setWeight, stampTargets, SPORTS, fmtInt, fmtDec, fmtRace, fmtMonthYear, cap } from '../calc.js';
+import { profile, initials, monthStats, weeklyVolume, records, level, currentTargets, setWeight, stampTargets, SPORTS, DIET_GOALS, dietGoal, fmtInt, fmtDec, fmtRace, fmtMonthYear, cap } from '../calc.js';
 import { esc, icon, openSheet, confirmSheet, toast, num, avatar, squareImage } from '../ui.js';
 import { hr, connectHr, steps, enableStepCounting, disableStepCounting, nav } from '../services.js';
 import { loadDemo } from '../demo.js';
 import { openHealthSheet } from './watch.js';
 import { openTargets } from './targets.js';
+import { openDiet } from './diet.js';
 import { goalCard, openGoal } from '../goals.js';
 
 export function render() {
@@ -63,7 +64,7 @@ export function render() {
 // ---------- editory ----------
 export function openProfileEditor({ onboarding = false } = {}) {
   const p = { ...(getState().profile || { name: '', sex: 'm', age: 30, height: 178, weight: 75, sport: 'Běh', city: '' }) };
-  const st = { sex: p.sex, sport: p.sport, photo: p.photo || null };
+  const st = { sex: p.sex, sport: p.sport, photo: p.photo || null, diet: 'maintain' };
   openSheet({
     title: onboarding ? 'Vítej v ATLET' : 'Upravit profil',
     eyebrow: onboarding ? 'Pár údajů pro přesné výpočty' : '',
@@ -83,6 +84,8 @@ export function openProfileEditor({ onboarding = false } = {}) {
         <label class="field"><span>Výška (cm)</span><input class="input num" id="p-height" type="number" inputmode="numeric" value="${p.height}"></label>
         <label class="field"><span>Váha (kg)</span><input class="input num" id="p-weight" type="number" inputmode="decimal" value="${p.weight}"></label>
       </div>
+      ${onboarding ? `<div class="col gap-8"><span class="b-s muted">Cíl jídelníčku</span>
+        <div class="tabs-seg">${DIET_GOALS.map(g => `<button class="${st.diet === g.key ? 'sel' : ''}" data-act="diet" data-k="${g.key}" type="button">${g.label}</button>`).join('')}</div></div>` : ''}
       <div class="col gap-8"><span class="b-s muted">Hlavní sport</span>
         <div class="row gap-6 wrap">${SPORTS.map(x => `<button class="pill" data-act="sport" data-k="${x}" type="button" style="border:1px solid ${st.sport === x ? 'var(--accent)' : 'var(--border)'};${st.sport === x ? 'background:var(--accent);color:var(--on-accent)' : ''};padding:9px 14px;font-size:13px">${x}</button>`).join('')}</div></div>
       <label class="field"><span>Město (volitelné)</span><input class="input" id="p-city" maxlength="40" value="${esc(p.city || '')}"></label>
@@ -97,6 +100,7 @@ export function openProfileEditor({ onboarding = false } = {}) {
     actions: {
       nophoto(_, sh) { keep(sh); st.photo = null; sh.rerender(); },
       sex(el, sh) { keep(sh); st.sex = el.dataset.k; sh.rerender(); },
+      diet(el, sh) { keep(sh); st.diet = el.dataset.k; sh.rerender(); },
       sport(el, sh) { keep(sh); st.sport = el.dataset.k; sh.rerender(); },
       save(_, sh) {
         const v = id => sh.el.querySelector(id).value.trim();
@@ -105,9 +109,9 @@ export function openProfileEditor({ onboarding = false } = {}) {
         const oldWeight = getState().profile?.weight;
         if (!name) return toast('Vyplň jméno.');
         if (!(age >= 10 && age <= 100 && height >= 120 && height <= 230 && weight >= 30 && weight <= 250)) return toast('Zkontroluj věk, výšku a váhu.');
-        update(s => { s.profile = { ...(s.profile || {}), name, sex: st.sex, age, height, weight, sport: st.sport, city: v('#p-city'), photo: st.photo, since: s.profile?.since || Date.now() }; if (weight !== oldWeight) setWeight(s, dateKey(), weight); stampTargets(); });
+        update(s => { s.profile = { ...(s.profile || {}), name, sex: st.sex, age, height, weight, sport: st.sport, city: v('#p-city'), photo: st.photo, since: s.profile?.since || Date.now() }; if (weight !== oldWeight) setWeight(s, dateKey(), weight); if (onboarding) s.settings.diet = { goal: st.diet, activity: 1.55 }; stampTargets(); });
         sh.close();
-        if (onboarding) toast(`Vítej, ${name.split(' ')[0]}!`);
+        if (onboarding) toast(`Vítej, ${name.split(' ')[0]}! Denní cíl: ${fmtInt(currentTargets().kcal)} kcal`);
       },
       demo(_, sh) { loadDemo(); sh.close(); toast('Načtena ukázková data'); },
     },
@@ -153,6 +157,7 @@ function openSettings() {
       return `<div class="card" style="gap:0;padding:4px 14px">
         ${row('edit', 'user', 'accent', 'Profil', 'Jméno, váha, výška, sport')}
         ${row('goal', 'flag', 'accent', 'Hlavní cíl', s.goal ? esc(s.goal.name) : 'Nenastaven')}
+        ${row('diet', 'food', 'orange', 'Cíl jídelníčku', s.settings.diet ? dietGoal(s.settings.diet.goal).label : 'Zhubnout, udržet váhu nebo nabrat')}
         ${row('targets', 'bolt', 'orange', 'Denní cíle', targetsText())}
         <label class="setting-row" style="cursor:pointer"><span class="chip-ico bg-blue">${icon('steps', 's18')}</span>
           <span class="col gap-2 grow"><span class="t-s">Počítat kroky</span><span class="b-s muted">Když je aplikace otevřená</span></span>
@@ -170,12 +175,13 @@ function openSettings() {
         <span>iPhone: Safari → Sdílet → Přidat na plochu.<br>Android: Chrome → ⋮ → Instalovat aplikaci.</span>
         <span>Kroky a GPS se měří, jen když je aplikace otevřená. Senzory vyžadují zabezpečené připojení (HTTPS).</span></div>
       <div class="brand">${icon('logo', 'logo s28')}<b>ATLET</b></div>
-      <p class="b-s muted" style="text-align:center;margin:0">ATLET 1.5.1 · data pouze v tomto zařízení</p>`;
+      <p class="b-s muted" style="text-align:center;margin:0">ATLET 1.6 · data pouze v tomto zařízení</p>`;
     },
     actions: {
       edit(_, sh) { sh.close(); openProfileEditor(); },
       watch(_, sh) { sh.close(); openHealthSheet(); },
       goal(_, sh) { sh.close(); openGoal(); },
+      diet(_, sh) { sh.close(); openDiet(); },
       targets(_, sh) { sh.close(); openTargets(); },
       async steps(el) { if (el.checked) { if (!(await enableStepCounting())) el.checked = false; } else disableStepCounting(); },
       async hr(_, sh) { if (hr.connected) hr.disconnect(); else await connectHr(); sh.rerender(); },

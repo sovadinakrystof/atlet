@@ -66,7 +66,7 @@ export function loadDemo() {
   workouts.sort((a, b) => b.start - a.start);
   replaceState({
     profile: { ...profile, weight: weights[dateKey(now)] }, days, checkins, weights, workouts, customFoods: [],
-    settings: { stepGoal: 10000, stepCounting: false, waterGoal: 3000, kcalGoal: 2600 },
+    settings: { stepGoal: 10000, stepCounting: false, waterGoal: 3000, kcalGoal: null, diet: { goal: 'maintain', activity: 1.55 } },
     goal: { type: 'race', name: 'Pražský maraton 2027', date: dateKey(addDays(now, 126)), target: '3:15:00', created: addDays(now, -98).getTime() },
   });
 }

@@ -17,6 +17,16 @@ export function ring(size, thickness, pct, color, inner = '') {
   </div>`;
 }
 
+/** Kruh s poměrem živin: parts = [[kcal, barva], …], uprostřed text. */
+export function macroRing(big, small, parts) {
+  const sum = parts.reduce((a, x) => a + x[0], 0), S = 104, T = 9, r = (S - T) / 2, c = 2 * Math.PI * r;
+  const ps = parts.filter(x => sum && x[0] / sum > 0.005), gap = ps.length > 1 ? 4 : 0; let at = 0;
+  const arcs = ps.map(([v, col]) => { const len = v / sum * c, o = at; at += len;
+    return `<circle cx="${S / 2}" cy="${S / 2}" r="${r}" fill="none" stroke="var(--${col})" stroke-width="${T}" stroke-dasharray="${Math.max(1, len - gap)} ${c}" stroke-dashoffset="${-o}"/>`; }).join('');
+  return `<div class="ring" style="--s:${S}px"><svg viewBox="0 0 ${S} ${S}" aria-hidden="true"><circle class="track" cx="${S / 2}" cy="${S / 2}" r="${r}" stroke-width="${T}"/>${arcs}</svg>
+    <div class="ring-c"><span class="kcal-num num" style="font-size:${big.length > 5 ? 26 : big.length > 4 ? 29 : 34}px">${big}</span><span class="b-s muted" style="font-size:11px">${small}</span></div></div>`;
+}
+
 export const progress = (pct, color = 'accent', cls = '') =>
   `<div class="progress ${cls}"><i style="width:${Math.max(0, Math.min(100, pct * 100))}%;background:var(--${color})"></i></div>`;
 

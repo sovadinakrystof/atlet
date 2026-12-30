@@ -1,12 +1,13 @@
 // 03 — Strava: kalorie, makra, jídla, pitný režim, přidávání potravin a čtečka čárových kódů.
 import { getState, update, day, dateKey, parseKey, addDays, peekDay, uid } from '../store.js';
 import { MEALS, dayTotals, targetsFor, stampTargets, fmtInt, fmtDec, fmtDateLong, fmtDateShort, fmtMonthYear, fmtDurShort, weekStart, dayShort, cap } from '../calc.js';
-import { esc, icon, ring, progress, openSheet, toast, num } from '../ui.js';
+import { esc, icon, ring, macroRing, progress, openSheet, toast, num } from '../ui.js';
 import { searchFoods, searchWorld, lookupBarcode, productMore, photoCredit, foodOf, loadLocal, variantsOf, stateOf, CHAINS, DB_INFO } from '../foods.js';
 import { unitsFor, defaultAmount, parseAmount, unitWord, unitTab, unitKey } from '../units.js';
 import { startLiveScan, scanImageFile } from '../scanner.js';
 import { nav } from '../services.js';
 import { openTargets } from './targets.js';
+import { openDiet, dietRow } from './diet.js';
 import { rowHtml as workoutRow, openWorkoutDetail } from './train.js';
 
 let selKey = null;
@@ -54,6 +55,8 @@ export function render() {
         <div class="col"><span class="b-s muted" style="font-size:11px">${l}</span><span class="t-s num" style="white-space:nowrap">${fmtInt(v)} kcal</span></div></div>`).join('')}
     </div>
   </div>
+
+  ${isToday ? dietRow() : ''}
 
   <div class="card macro-card">
     <div class="row">
@@ -227,13 +230,8 @@ export function openAdd(meal = defaultMeal(), tab = 'search', edit = null) {
   const resultHtml = () => {
     const v = values(), k = selKey || dateKey(), goal = targetsFor(k), left = goal.kcal - dayTotals(k).kcal - v.kcal + (edit?.item.kcal || 0);
     const e = [['Bílkoviny', v.protein, goal.protein, 'blue', 4], ['Sacharidy', v.carbs, goal.carbs, 'orange', 4], ['Tuky', v.fat, goal.fat, 'violet', 9]];
-    const sum = e.reduce((a, x) => a + x[1] * x[4], 0), S = 104, T = 9, r = (S - T) / 2, c = 2 * Math.PI * r;
-    const parts = e.filter(x => sum && x[1] * x[4] / sum > 0.005), gap = parts.length > 1 ? 4 : 0; let at = 0;
-    const arcs = parts.map(x => { const len = x[1] * x[4] / sum * c, o = at; at += len;
-      return `<circle cx="${S / 2}" cy="${S / 2}" r="${r}" fill="none" stroke="var(--${x[3]})" stroke-width="${T}" stroke-dasharray="${Math.max(1, len - gap)} ${c}" stroke-dashoffset="${-o}"/>`; }).join('');
     return `<div class="food-sum">
-      <div class="ring" style="--s:${S}px"><svg viewBox="0 0 ${S} ${S}" aria-hidden="true"><circle class="track" cx="${S / 2}" cy="${S / 2}" r="${r}" stroke-width="${T}"/>${arcs}</svg>
-        <div class="ring-c"><span class="kcal-num num" style="font-size:${v.kcal > 9999 ? 26 : 34}px">${fmtInt(v.kcal)}</span><span class="b-s muted" style="font-size:11px">kcal</span></div></div>
+      ${macroRing(fmtInt(v.kcal), 'kcal', e.map(x => [x[1] * x[4], x[3]]))}
       <div class="macro-rows">${e.map(([l, x, g, col]) => `<div class="macro-row">
         <span class="b-s">${l}</span><span class="t-s num">${fmtDec(x, x % 1 ? 1 : 0)} g</span>
         ${progress(g ? x / g : 0, col)}</div>`).join('')}</div>
@@ -535,6 +533,7 @@ export const actions = {
   week(el) { const k = dateKey(addDays(parseKey(selKey), +el.dataset.n)), t = dateKey(); selKey = k > t ? t : k; nav.refresh(); },
   calendar: () => openCalendar(),
   targets: () => openTargets(),
+  diet: () => openDiet(),
   workout: el => openWorkoutDetail(el.dataset.id),
   add(el, e) { e?.stopPropagation(); openAdd(el.dataset.meal || defaultMeal()); },
   scan() { openAdd(defaultMeal(), 'scan'); },

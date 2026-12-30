@@ -32,20 +32,61 @@ export const firstName = name => (name || '').trim().split(/\s+/)[0] || 'sportov
 export const strideM = () => (profile().height * 0.415) / 100;
 export const maxHr = () => 220 - (profile().age || 30);
 
-export function bmr() {
-  const p = profile();
+export function bmr(p = profile()) {
   return 10 * p.weight + 6.25 * p.height - 5 * p.age + (p.sex === 'f' ? -161 : 5);
 }
-export const autoKcal = () => Math.round((bmr() * 1.55) / 50) * 50;
+export const autoKcal = () => dietPlan().kcal;
+
+// ---------- cíl jídelníčku ----------
+export const DIET_GOALS = [
+  { key: 'lose', label: 'Zhubnout', icon: 'flame', protein: 2, fat: 0.8 },
+  { key: 'maintain', label: 'Udržet váhu', icon: 'scale', protein: 1.6, fat: 1 },
+  { key: 'gain', label: 'Nabrat svaly', icon: 'dumbbell', protein: 1.8, fat: 1 },
+];
+export const dietGoal = key => DIET_GOALS.find(g => g.key === key) || DIET_GOALS[1];
+/** Násobek klidového výdeje podle množství pohybu (běžný den i tréninky). */
+export const ACTIVITY = [
+  { k: 1.2, label: 'Málo', sub: 'Sedavá práce, bez tréninku' },
+  { k: 1.375, label: 'Lehce', sub: '1–2 tréninky týdně' },
+  { k: 1.55, label: 'Středně', sub: '3–5 tréninků týdně' },
+  { k: 1.725, label: 'Hodně', sub: '6 a více tréninků týdně' },
+];
+const r50 = v => Math.round(v / 50) * 50;
+/**
+ * Doporučené kalorie a živiny. Výdej: Mifflin–St Jeor × aktivita. Hubnutí: −20 %, nejvíc 500 kcal a nikdy
+ * pod klidový výdej; nabírání: +10 %, nejvíc 300 kcal. Bílkoviny a tuky podle váhy, zbytek jsou sacharidy.
+ * Bez zvoleného cíle (diet = null) platí původní výchozí hodnoty aplikace.
+ */
+export function dietPlan(diet = getState().settings.diet, p = profile()) {
+  const rest = bmr(p), tdee = r50(rest * (diet?.activity || 1.55)), m = p.height / 100, bmi = p.weight / (m * m);
+  const g = diet ? dietGoal(diet.goal) : { key: 'maintain', protein: 2, fat: 1 };
+  const minor = p.age < 18, thin = bmi < 18.5, stop = g.key === 'lose' && (minor || thin);
+  let kcal = tdee, note = '';
+  if (g.key === 'lose' && !stop) kcal = Math.min(tdee, Math.max(r50(tdee - Math.min(500, tdee * 0.2)), Math.ceil(Math.max(rest, 1200) / 50) * 50));
+  if (g.key === 'gain') kcal = r50(tdee + Math.min(300, tdee * 0.1));
+  if (stop) note = minor ? 'Do 18 let ti kalorie neubírám, tělo ještě roste. Hubnutí prober s dětským lékařem.' : 'Tvoje váha je pod zdravým rozmezím (BMI pod 18,5), proto ti kalorie neubírám. Hubnutí prober s lékařem.';
+  else if (g.key === 'lose' && kcal === tdee) note = 'Tvoje denní potřeba je nízká a míň jíst už není rozumné. Na hubnutí ti víc pomůže přidat pohyb.';
+  else if (minor) note = 'Do 18 let je výpočet jen hrubý odhad, tělo ještě roste.';
+  // při vyšší nadváze se nepočítá celá váha navíc, jinak by bílkoviny vyšly zbytečně vysoko
+  const w = diet ? Math.min(p.weight, 27 * m * m + Math.max(0, p.weight - 27 * m * m) * 0.4) : p.weight;
+  const protein = Math.min(Math.round(w * g.protein), Math.round(kcal * 0.4 / 4));
+  const fat = Math.min(Math.round(diet ? Math.max(w * g.fat, kcal * 0.2 / 9) : w * g.fat), Math.round(kcal * 0.35 / 9));
+  const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4)), diff = kcal - tdee;
+  const why = stop || g.key === 'maintain' ? '' : g.key === 'lose' ? 'Víc bílkovin pomáhá při hubnutí udržet svaly.' : 'Mírný přebytek a bílkoviny podporují růst svalů, potřebuješ k tomu ale i silový trénink.';
+  return { kcal, tdee, diff, weekly: diff * 7 / 7700, protein, carbs, fat, note, why };
+}
+/** Přepsal si uživatel kalorie nebo živiny ručně? */
+export const hasManualTargets = () => { const s = getState().settings; return !!s.kcalGoal || Object.values(s.macros || {}).some(v => v != null); };
+
 export const macroKcal = m => Math.round(m.protein * 4 + m.carbs * 4 + m.fat * 9);
 /** Denní cíle z nastavení. Co uživatel nevyplní, dopočítá se (kcal z váhy a věku, sacharidy ze zbytku kalorií). */
 export function buildTargets(kcalSet, set = {}) {
-  const w = profile().weight, has = k => set[k] != null;
+  const auto = dietPlan(), has = k => set[k] != null;
   const all = has('protein') && has('carbs') && has('fat');
-  const kcal = kcalSet || (all ? macroKcal(set) : autoKcal());
+  const kcal = kcalSet || (all ? macroKcal(set) : auto.kcal);
   // když je kalorií málo, ubere se nejdřív z automaticky zvolených tuků a bílkovin
-  let protein = has('protein') ? set.protein : Math.min(Math.round(w * 2), Math.round(kcal * 0.4 / 4));
-  let fat = has('fat') ? set.fat : Math.min(Math.round(w), Math.round(kcal * 0.35 / 9));
+  let protein = has('protein') ? set.protein : Math.min(auto.protein, Math.round(kcal * 0.4 / 4));
+  let fat = has('fat') ? set.fat : Math.min(auto.fat, Math.round(kcal * 0.35 / 9));
   const carbs = has('carbs') ? set.carbs : Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
   if (has('carbs') && !all) { // zbytek kalorií připadne na nevyplněnou živinu
     if (!has('fat')) fat = Math.max(0, Math.round((kcal - protein * 4 - carbs * 4) / 9));

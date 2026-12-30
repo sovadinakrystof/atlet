@@ -515,3 +515,18 @@ label.btn { display: inline-flex; align-items: center; justify-content: center; 
 .nutrition .sub td:first-child { padding-left: 14px; }
 .nutrition .cont td { border-top: 0; padding-top: 0; color: var(--muted); font-weight: 500; }
 p .link { font-size: inherit; padding: 0; }
+
+/* ---------- cíl jídelníčku ---------- */
+.diet-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); color: inherit; font: inherit; text-align: left; }
+.diet-row:active { background: var(--surface-2); }
+.diet-goals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.diet-goal { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 4px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); color: var(--text); text-align: center; }
+.diet-goal .chip-ico { background: var(--surface); color: var(--muted); }
+.diet-goal .t-s { font-size: 13px; }
+.diet-goal.sel, .diet-acts button.sel { border-color: var(--accent); background: var(--accent-soft); }
+.diet-goal.sel .chip-ico { background: var(--accent); color: var(--on-accent); }
+.diet-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.diet-acts button { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--text); text-align: left; }
+.diet-acts .b-s { font-size: 11px; }
+.diet-note { display: flex; gap: 10px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--orange-soft); color: var(--text); font-size: 13px; line-height: 1.4; }
+.diet-note .ico { color: var(--orange); }

@@ -1,5 +1,5 @@
 // Service worker: aplikace funguje i offline (síť má přednost, záloha z mezipaměti).
-const CACHE = 'atlet-v7';
+const CACHE = 'atlet-v8';
 const PHOTOS = 'atlet-img-1'; // fotky potravin se nemění, stačí je stáhnout jednou
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/logo-192.png', 'icons/logo-touch-180.png', 'icons/favicon-32.png',
@@ -7,7 +7,7 @@ const SHELL = [
   'js/map.js', 'js/foods.js', 'js/basic.js', 'js/basic-extra.js', 'js/photo-credits.js', 'js/norm.js', 'js/demo.js',
   'js/screens/overview.js', 'js/screens/train.js', 'js/screens/live.js', 'js/screens/food.js',
   'js/screens/recovery.js', 'js/screens/profile.js', 'js/screens/watch.js',
-  'js/screens/targets.js', 'js/goals.js', 'js/units.js', 'js/scanner.js', 'js/health.js', 'js/garmin.js',
+  'js/screens/targets.js', 'js/screens/diet.js', 'js/goals.js', 'js/units.js', 'js/scanner.js', 'js/health.js', 'js/garmin.js',
 ];
 
 self.addEventListener('install', e => {

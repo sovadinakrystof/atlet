@@ -1,6 +1,6 @@
 // Denní cíle: kalorie, bílkoviny, sacharidy, tuky, kroky a voda.
 import { getState, update } from '../store.js';
-import { buildTargets, macroKcal, stampTargets, autoKcal, fmtInt } from '../calc.js';
+import { buildTargets, macroKcal, stampTargets, autoKcal, dietGoal, fmtInt } from '../calc.js';
 import { icon, openSheet, toast, num } from '../ui.js';
 
 const MACROS = [['protein', 'Bílkoviny', 'blue', 4], ['carbs', 'Sacharidy', 'orange', 4], ['fat', 'Tuky', 'violet', 9]];
@@ -47,7 +47,7 @@ export function openTargets() {
         <label class="field"><span>Kroky</span><input class="input num" id="t-steps" type="number" inputmode="numeric" value="${s.stepGoal}"></label>
         <label class="field"><span>Voda (ml)</span><input class="input num" id="t-water" type="number" inputmode="numeric" step="250" value="${s.waterGoal}"></label>
       </div>
-      <p class="b-s muted" style="margin:0">Živiny se zadávají v gramech. Automatický cíl ${fmtInt(autoKcal())} kcal vychází z tvé váhy, výšky a věku. Nové cíle platí ode dneška, minulé dny se nezmění.</p>
+      <p class="b-s muted" style="margin:0">Živiny se zadávají v gramech. Automatický cíl ${fmtInt(autoKcal())} kcal vychází z tvého cíle jídelníčku${s.diet ? ` (${dietGoal(s.diet.goal).label})` : ''}, váhy, výšky, věku a pohybu. Nové cíle platí ode dneška, minulé dny se nezmění.</p>
       <button class="btn primary full" data-act="save" type="button">${icon('check', 's18')}Uložit</button>`,
     onMount: sh => {
       ['#t-kcal', ...MACROS.map(m => '#t-' + m[0])].forEach(id => sh.el.querySelector(id).addEventListener('input', () => refresh(sh)));
