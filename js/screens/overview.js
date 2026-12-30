@@ -6,6 +6,7 @@ import { steps, enableStepCounting, disableStepCounting, nav } from '../services
 import * as W from '../workout.js';
 import { openCheckin } from './recovery.js';
 import { openWorkoutDetail } from './train.js';
+import { openHistory } from './history.js';
 
 export function render() {
   const s = getState(), p = profile(), key = dateKey();
@@ -21,14 +22,17 @@ export function render() {
 
   return `
   <header class="page-head">
-    <div class="row gap-12">
+    <div class="row gap-12" style="min-width:0">
       ${avatar(p)}
-      <div class="col gap-2">
-        <span class="b-s muted">${fmtDateLong()}</span>
-        <span class="t-m" style="font-size:21px">Ahoj, ${esc(firstName(p.name))}</span>
+      <div class="col gap-2" style="min-width:0">
+        <button class="date-btn" data-act="history" type="button" aria-label="${fmtDateLong()}, otevřít kalendář">${fmtDateLong()}${icon('chevron', 's14')}</button>
+        <span class="t-m ellipsis" style="font-size:21px">Ahoj, ${esc(firstName(p.name))}</span>
       </div>
     </div>
-    <button class="icon-btn" data-act="checkin" type="button" aria-label="Ranní check-in">${icon('bell', 's20')}${r ? '' : '<i class="badge-dot"></i>'}</button>
+    <div class="row gap-10">
+      <button class="icon-btn wide-only" data-act="history" type="button" aria-label="Kalendář">${icon('calendar', 's20')}</button>
+      <button class="icon-btn" data-act="checkin" type="button" aria-label="Ranní check-in">${icon('bell', 's20')}${r ? '' : '<i class="badge-dot"></i>'}</button>
+    </div>
   </header>
 
   ${r ? `
@@ -142,6 +146,7 @@ function openStepsSheet() {
 
 export const actions = {
   checkin: () => openCheckin(),
+  history: () => openHistory(),
   recovery: () => nav.go('recovery'),
   train: () => nav.go('train'),
   food: () => nav.go('food'),

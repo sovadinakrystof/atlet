@@ -3,6 +3,7 @@ import { getState, update, dateKey, addDays, parseKey } from '../store.js';
 import { readiness, loadInfo, suggestion, weightLog, lastWeight, setWeight, stampTargets, profile, fmtInt, fmtDec, fmtHM, fmtDateShort, dayShort } from '../calc.js';
 import { esc, icon, ring, openSheet, toast, num } from '../ui.js';
 import { typeKey } from '../goals.js';
+import { openHistory } from './history.js';
 
 export function render() {
   const key = dateKey(), s = getState();
@@ -23,7 +24,10 @@ export function render() {
   return `
   <header class="page-head">
     <div class="col gap-2"><span class="b-s muted">${c ? `Dnes ráno · ${esc(c.wake)}` : 'Dnes zatím bez check-inu'}</span><span class="t-l">Regenerace</span></div>
-    <button class="icon-btn" data-act="checkin" type="button" aria-label="Ranní check-in">${icon('calendar', 's20')}</button>
+    <div class="row gap-10">
+      <button class="icon-btn" data-act="history" type="button" aria-label="Kalendář">${icon('calendar', 's20')}</button>
+      <button class="icon-btn" data-act="checkin" type="button" aria-label="Ranní check-in">${icon('moon', 's20')}</button>
+    </div>
   </header>
 
   ${r ? `
@@ -185,5 +189,5 @@ export function openCheckin() {
   });
 }
 
-export const actions = { checkin: () => openCheckin(), weight: () => openWeight() };
+export const actions = { checkin: () => openCheckin(), history: () => openHistory(), weight: () => openWeight() };
 

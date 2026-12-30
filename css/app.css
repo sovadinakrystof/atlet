@@ -36,7 +36,9 @@
   color-scheme: dark;
 }
 
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+/* touch-action: dvojité klepnutí nepřibližuje stránku; posouvání a přiblížení dvěma prsty zůstává */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+button, [role="button"] { -webkit-user-select: none; user-select: none; }
 html, body { margin: 0; height: 100%; background: #060709; color: var(--text); font-family: var(--font-ui); }
 body { overscroll-behavior: none; -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -530,3 +532,20 @@ p .link { font-size: inherit; padding: 0; }
 .diet-acts .b-s { font-size: 11px; }
 .diet-note { display: flex; gap: 10px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--orange-soft); color: var(--text); font-size: 13px; line-height: 1.4; }
 .diet-note .ico { color: var(--orange); }
+
+/* ---------- kalendář a souhrn dne ---------- */
+.date-btn { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; max-width: 100%; margin: -6px 0; padding: 6px 0; border: 0; background: none; color: var(--muted); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.date-btn .ico { color: var(--accent); }
+.cal-day.hist { height: 62px; padding: 5px 5px 6px; justify-content: space-between; }
+.cal-day.hist .b-s { font-size: 11px; line-height: 1.1; }
+.cal-day.hist .sc { font-family: var(--font-display); font-weight: 700; font-size: 19px; line-height: 1; }
+.cal-day .tri { display: flex; flex-direction: column; gap: 2px; width: 100%; }
+.cal-day .tri i { height: 3px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.cal-day .tri b { display: block; height: 100%; border-radius: 2px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 4px; border-radius: 2px; }
+.legend b { font-family: var(--font-display); font-size: 15px; color: var(--accent); }
+.hist-meal { display: flex; flex-direction: column; gap: 3px; padding: 11px 0; border-top: 1px solid var(--border); }
+.hist-meal:last-child { padding-bottom: 0; }
+@media (max-width: 360px) { .wide-only { display: none; } }

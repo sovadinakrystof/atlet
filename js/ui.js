@@ -61,8 +61,9 @@ export function openSheet({ title = '', eyebrow = '', render, actions = {}, onMo
       backdrop.remove(); el.remove(); onClose && onClose();
     },
     rerender() {
+      const name = typeof title === 'function' ? title() : title, sub = typeof eyebrow === 'function' ? eyebrow() : eyebrow;
       el.innerHTML = `${full ? '' : '<div class="grip" style="margin:0 auto"></div>'}
-        ${title || closable ? `<header class="sheet-head"><div class="col gap-2">${eyebrow ? `<span class="b-s muted">${esc(eyebrow)}</span>` : ''}<h2 class="t-m" style="margin:0;font-size:22px">${esc(title)}</h2></div>
+        ${name || closable ? `<header class="sheet-head"><div class="col gap-2">${sub ? `<span class="b-s muted">${esc(sub)}</span>` : ''}<h2 class="t-m" style="margin:0;font-size:22px">${esc(name)}</h2></div>
         ${closable ? `<button class="icon-btn" data-act="__close" type="button" aria-label="Zavřít">${icon('close', 's18')}</button>` : ''}</header>` : ''}
         ${render(api)}`;
       onMount && onMount(api);

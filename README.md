@@ -6,7 +6,7 @@ Mobilní webová aplikace (PWA) podle návrhu ATLET z Figmy. Sleduje trénink s 
 
 | Obrazovka | Funkce |
 |---|---|
-| **Přehled** | Připravenost k tréninku, kroky, spálené kalorie, doporučený trénink na dnešek, souhrn výživy |
+| **Přehled** | Připravenost k tréninku, kroky, spálené kalorie, doporučený trénink na dnešek, souhrn výživy. Klepnutí na datum otevře kalendář, kde má každý den souhrn regenerace, spánku, pohybu, tréninků, váhy a stravy |
 | **Trénink** | Běh / chůze / kolo s GPS trasou na mapě, posilování; živé měření času, vzdálenosti, tempa, kalorií, převýšení a tepové zóny; úseky, pauza, zámek obrazovky; historie s detailem trasy |
 | **Strava** | Cíl jídelníčku (zhubnout, udržet váhu, nabrat svaly) s výpočtem kalorií a živin podle pohlaví, věku, výšky, váhy a pohybu, vlastní cíle, 4 jídla denně, kalendář předchozích dnů s příjmem, výdejem a aktivitou, databáze (590 základních potravin syrových i upravených, 44 tisíc produktů z obchodů v Česku a okolí offline s výběrem podle řetězce, 366 tisíc dalších evropských produktů, 3,3 milionu čárových kódů), fotky potravin, detail s nutričními hodnotami i u zapsaných jídel, zadávání na gramy i kusy, vlastní potraviny, skenování kódů kamerou nebo z fotky, pitný režim |
 | **Regenerace** | Ranní check-in (spánek, váha, únava, energie, tep v klidu, HRV) → skóre připravenosti, graf spánku, vývoj váhy, tréninková zátěž, doporučení |
@@ -52,6 +52,7 @@ js/calc.js            výpočty (kalorie, připravenost, zátěž, rekordy)
 js/sensors.js         kroky, GPS, tepový pás
 js/workout.js         záznam probíhajícího tréninku
 js/screens/*.js       jednotlivé obrazovky
+js/screens/history.js kalendář všech dnů a souhrn dne
 js/screens/diet.js    cíl jídelníčku (zhubnout, udržet váhu, nabrat svaly)
 js/goals.js           hlavní cíl (závod, váha, síla, vlastní)
 js/garmin.js          čtení tréninků ze souborů FIT, TCX a GPX

@@ -9,8 +9,11 @@ import { nav } from '../services.js';
 import { openTargets } from './targets.js';
 import { openDiet, dietRow } from './diet.js';
 import { rowHtml as workoutRow, openWorkoutDetail } from './train.js';
+import { openHistory } from './history.js';
 
 let selKey = null;
+/** Otevře Stravu na daném dni (ze souhrnu dne). */
+export function showDay(key) { selKey = key; nav.go('food'); }
 const GLASSES = 8;
 
 export function render() {
@@ -26,7 +29,7 @@ export function render() {
 
   return `
   <header class="page-head">
-    <div class="col gap-2"><span class="b-s muted">${fmtDateLong(sel)}</span><span class="t-l">Strava</span></div>
+    <div class="col gap-2"><button class="date-btn" data-act="summary" type="button" aria-label="${fmtDateLong(sel)}, souhrn dne">${fmtDateLong(sel)}${icon('chevron', 's14')}</button><span class="t-l">Strava</span></div>
     <div class="row gap-10">
       <button class="icon-btn" data-act="scan" type="button" aria-label="Skenovat čárový kód">${icon('scan', 's20')}</button>
       <button class="icon-btn lime" data-act="add" type="button" aria-label="Přidat jídlo">${icon('plus', 's22')}</button>
@@ -532,6 +535,7 @@ export const actions = {
   day(el) { selKey = el.dataset.key; nav.refresh(); },
   week(el) { const k = dateKey(addDays(parseKey(selKey), +el.dataset.n)), t = dateKey(); selKey = k > t ? t : k; nav.refresh(); },
   calendar: () => openCalendar(),
+  summary: () => openHistory(selKey),
   targets: () => openTargets(),
   diet: () => openDiet(),
   workout: el => openWorkoutDetail(el.dataset.id),
